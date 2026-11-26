@@ -1,4 +1,4 @@
-import { FileSystemError, mkdir, readTextFile, writeTextFile } from "yuke:fs";
+import { FileSystemError, readTextFile, writeTextFile } from "yuke:fs";
 import type { Catalog } from "yuke:plugins";
 import type { ModelReference, ProviderInfo, ReasoningChoice } from "yuke:protocol";
 
@@ -62,7 +62,6 @@ export class ModelList {
   }
 
   async write(saved: SavedModels): Promise<void> {
-    await mkdir(this.#folder, { recursive: true, mode: 0o700 });
     await writeTextFile("settings.json", `${JSON.stringify(saved, null, 2)}\n`, { folder: this.#folder });
   }
 
