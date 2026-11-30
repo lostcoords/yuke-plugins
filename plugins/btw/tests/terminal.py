@@ -19,7 +19,7 @@ import threading
 import time
 
 PLUGIN = Path(__file__).resolve().parent.parent
-YUKE = shutil.which('yuke')
+YUKE = os.environ.get('YUKE') or shutil.which('yuke')
 
 
 def scenario(width, height, light, inline, resume, main_running=True, cancel_side=False):
@@ -81,9 +81,9 @@ def scenario(width, height, light, inline, resume, main_running=True, cancel_sid
             (root / 'work').mkdir()
             (config / 'config.json').write_text(json.dumps({'plugins': [str(PLUGIN)]}))
             (config / 'providers.json').write_text(json.dumps({'providers': [{
-                'id': 'local', 'base_url': f'http://127.0.0.1:{server.server_port}/v1',
-                'endpoints': [{'protocol': 'anthropic_messages', 'cache_breakpoint': True}],
-                'models': [{'id': 'small', 'flags': {'supports_cache_breakpoint': True}, 'limits': {'context_window': 64000, 'max_output_tokens': 4096}}],
+                'id': 'local', 'baseUrl': f'http://127.0.0.1:{server.server_port}/v1',
+                'endpoints': [{'protocol': 'anthropic_messages', 'cacheBreakpoint': True}],
+                'models': [{'id': 'small', 'flags': {'supportsCacheBreakpoint': True}, 'limits': {'contextWindow': 64000, 'maxOutputTokens': 4096}}],
             }]}))
             env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(root / 'config'), XDG_DATA_HOME=str(root / 'data'), XDG_CACHE_HOME=str(root / 'cache'), TERM='xterm-256color', COLORTERM='truecolor')
             seeded = subprocess.run([YUKE, '-p', 'seed task', '--model', 'local/small', '--reasoning', 'default'], env=env, cwd=root / 'work', capture_output=True, timeout=15)
@@ -117,7 +117,7 @@ def scenario(width, height, light, inline, resume, main_running=True, cancel_sid
                 text = transcript.decode(errors='replace')
                 while offset < len(text):
                     if text[offset] == '\x1b':
-                        control = re.match(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))", text[offset:])
+                        control = re.match(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[_P][^\x1b]*\x1b\\)", text[offset:])
                         if control is None:
                             break  # A control sequence can span two PTY reads.
                         sequence = control.group()
@@ -263,7 +263,7 @@ def scenario(width, height, light, inline, resume, main_running=True, cancel_sid
             assert saved['question'] == 'explain this'
             assert saved['answer'] == 'SIDE ANSWER OK'
             assert saved['model'] == {'provider': 'local', 'model': 'small'}
-            assert set(saved) == {'version', 'id', 'sessionId', 'createdAt', 'model', 'question', 'answer'}
+            assert set(saved) == {'id', 'sessionId', 'createdAt', 'model', 'question', 'answer'}
             assert stat.S_IMODE(files[0].stat().st_mode) == 0o600
             assert stat.S_IMODE(files[0].parent.stat().st_mode) == 0o700
             assert stat.S_IMODE(files[0].parent.parent.stat().st_mode) == 0o700

@@ -311,7 +311,7 @@ def new_session(client, cwd, model):
         {
             "model": {"provider": "local", "model": model},
             "settings": settings,
-            "cwd": str(cwd),
+            "folder": str(cwd),
         },
     )
     return result["sessionId"]
@@ -348,13 +348,13 @@ def main():
                     "providers": [
                         {
                             "id": "local",
-                            "base_url": f"http://127.0.0.1:{model.server.server_port}/v1",
-                            "endpoints": [{"protocol": "anthropic_messages", "cache_breakpoint": True}],
+                            "baseUrl": f"http://127.0.0.1:{model.server.server_port}/v1",
+                            "endpoints": [{"protocol": "anthropic_messages", "cacheBreakpoint": True}],
                             "models": [
                                 {
                                     "id": name,
-                                    "flags": {"supports_cache_breakpoint": True},
-                                    "limits": {"context_window": 64000, "max_output_tokens": 4096},
+                                    "flags": {"supportsCacheBreakpoint": True},
+                                    "limits": {"contextWindow": 64000, "maxOutputTokens": 4096},
                                 }
                                 for name in ("left", "right")
                             ],
@@ -376,7 +376,7 @@ def main():
             client = Client(env, work)
             clients.append(client)
             client.call("initialize", {"protocolVersion": 1, "clientInfo": {"name": "rpc.py", "version": "0"}})
-            plugins = {item["name"]: item["loaded"] for item in client.call("plugin/list", {})["plugins"]}
+            plugins = {item.get("name"): item["load"]["kind"] == "loaded" for item in client.call("plugin/list", {})["plugins"]}
             assert plugins.get("mailbox") is True, plugins
         left, right = clients
 

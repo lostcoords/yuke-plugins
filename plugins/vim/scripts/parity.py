@@ -154,9 +154,9 @@ const cases: readonly [string, number, string][] = CASES;
 const expected: readonly [string, number][] = EXPECTATIONS;
 const controls: Readonly<Record<string,string>> = {"\\u001b":"esc","\\u0012":"ctrl+r","\\u0017":"ctrl+w","\\b":"backspace","\\r":"enter","\\u0002":"left"," ":"space"};
 for (const [index, entry] of cases.entries()) {
- test(`Vim parity ${index}: ${JSON.stringify(entry)}`, () => {
-   const fixture = composer(entry[0]);
-   using frame = fixture.frame;
+ test(`Vim parity ${index}: ${JSON.stringify(entry)}`, async () => {
+   await using fixture = await composer(entry[0]);
+   const frame = fixture.frame;
    frame.key("esc");
    fixture.editor.caret = entry[1];
    for (const character of entry[2]) frame.key(controls[character] ?? character);

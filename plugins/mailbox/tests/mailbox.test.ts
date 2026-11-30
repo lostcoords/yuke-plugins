@@ -259,7 +259,7 @@ test("an endpoint that never answers is skipped after a timeout and stays regist
   await using hung = await endpoint(state.dataDir);
 
   // The kernel queues the connection, but nothing accepts it, as with a process suspended by Ctrl-Z.
-  using _listener = listen({ path: hung.socket });
+  using _listener = listen({ transport: "unix", path: hung.socket });
 
   const started = Date.now();
   assertEquals(

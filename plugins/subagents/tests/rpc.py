@@ -190,7 +190,7 @@ def report(session):
 
 def new_parent(client, cwd):
     settings = {'reasoning': {}, 'toolChoice': 'auto'}
-    settings = {'model': {'provider': 'local', 'model': 'small'}, 'settings': settings, 'cwd': str(cwd)}
+    settings = {'model': {'provider': 'local', 'model': 'small'}, 'settings': settings, 'folder': str(cwd)}
     return client.call('session/new', settings)['sessionId']
 
 
@@ -251,7 +251,13 @@ def background_flow(client, model, cwd):
     # The default of settings.json gives the subagent the model `big`, and the parent keeps `small`.
     used = {('child' if 'You are a subagent working' in json.dumps(body.get('system')) else 'parent', body['model']) for body in model.requests}
     assert used == {('child', 'big'), ('parent', 'small')}, used
-    client.call('session/close', {'sessionId': item['id']})
+    # The end of a run closes the subagent for each client, so its background commands stop.
+    try:
+        client.call('session/close', {'sessionId': item['id']})
+    except AssertionError as error:
+        assert 'is not open' in str(error), error
+    else:
+        raise AssertionError('the subagent stayed open after its run')
     client.call('session/close', {'sessionId': parent})
 
 
@@ -390,18 +396,18 @@ def main():
                     'providers': [
                         {
                             'id': 'local',
-                            'base_url': f'http://127.0.0.1:{model.server.server_port}/v1',
-                            'endpoints': [{'protocol': 'anthropic_messages', 'cache_breakpoint': True}],
+                            'baseUrl': f'http://127.0.0.1:{model.server.server_port}/v1',
+                            'endpoints': [{'protocol': 'anthropic_messages', 'cacheBreakpoint': True}],
                             'models': [
                                 {
                                     'id': 'small',
-                                    'flags': {'supports_cache_breakpoint': True},
-                                    'limits': {'context_window': 64000, 'max_output_tokens': 4096},
+                                    'flags': {'supportsCacheBreakpoint': True},
+                                    'limits': {'contextWindow': 64000, 'maxOutputTokens': 4096},
                                 },
                                 {
                                     'id': 'big',
-                                    'flags': {'supports_cache_breakpoint': True},
-                                    'limits': {'context_window': 64000, 'max_output_tokens': 4096},
+                                    'flags': {'supportsCacheBreakpoint': True},
+                                    'limits': {'contextWindow': 64000, 'maxOutputTokens': 4096},
                                 },
                             ],
                         }
@@ -426,7 +432,7 @@ def main():
         client = Client(env, work)
         try:
             client.call('initialize', {'protocolVersion': 1, 'clientInfo': {'name': 'rpc.py', 'version': '0'}})
-            loaded = {plugin['name']: plugin['loaded'] for plugin in client.call('plugin/list', {})['plugins']}
+            loaded = {plugin.get('name'): plugin['load']['kind'] == 'loaded' for plugin in client.call('plugin/list', {})['plugins']}
             assert loaded == {'subagents': True, 'asker': True}, loaded
             for flow in [background_flow, foreground_flow, question_flow, stop_flow]:
                 flow(client, model, work)

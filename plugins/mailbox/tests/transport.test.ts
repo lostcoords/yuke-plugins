@@ -5,14 +5,14 @@ import { readFrame, request, serve, writeFrame } from "../src/transport.ts";
 /** A short socket path that no listener holds. */
 function freePath(): string {
   using listener = listenOnTemporarySocket();
-  return listener.path;
+  return listener.addr.path;
 }
 
 test("a JSON frame survives split UTF-8 bytes, embedded newlines, and a large message", async () => {
   const controller = new AbortController();
   using listener = listenOnTemporarySocket();
   const accepted = listener.accept();
-  using client = await connect({ path: listener.path, signal: controller.signal });
+  using client = await connect({ transport: "unix", path: listener.addr.path, signal: controller.signal });
   using peer = await accepted;
   const received = readFrame(peer);
   const message = { text: `Line one\n猫${"x".repeat(100_000)}` };
@@ -51,7 +51,7 @@ test("the request returns a server result and reports a handler failure without 
 test("a truncated frame fails instead of delivering a partial message", async () => {
   using listener = listenOnTemporarySocket();
   const accepted = listener.accept();
-  const client = await connect({ path: listener.path });
+  const client = await connect({ transport: "unix", path: listener.addr.path });
   using peer = await accepted;
   const received = readFrame(peer);
   await client.write(new TextEncoder().encode('{"message":"partial"}'));
@@ -72,7 +72,7 @@ test("stopping the server closes accepted clients that have not sent a frame", a
       throw error;
     },
   );
-  using client = await connect({ path });
+  using client = await connect({ transport: "unix", path });
   await waitForSettled();
   controller.abort();
   await close();
@@ -85,7 +85,7 @@ test("a request waits for a complete response frame and rejects a response witho
   const controller = new AbortController();
   using listener = listenOnTemporarySocket();
   const accepted = listener.accept();
-  const pending = request(listener.path, { method: "list" }, controller.signal);
+  const pending = request(listener.addr.path, { method: "list" }, controller.signal);
   using peer = await accepted;
   assertEquals(await readFrame(peer), { method: "list" });
   await writeFrame(peer, { other: "missing" });
@@ -98,7 +98,7 @@ test("cancelling a request stops a wait for a response with the abort reason", a
   const controller = new AbortController();
   using listener = listenOnTemporarySocket();
   const accepted = listener.accept();
-  const pending = request(listener.path, { method: "list" }, controller.signal);
+  const pending = request(listener.addr.path, { method: "list" }, controller.signal);
   using peer = await accepted;
   assertEquals(await readFrame(peer), { method: "list" });
   const reason = new Error("the user cancelled");

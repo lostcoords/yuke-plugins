@@ -20,7 +20,8 @@ if binary is None:
     raise SystemExit("Set YUKE_BINARY to the Yuke executable")
 width, height = 80, 24
 transcript = bytearray()
-control = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+# CSI, OSC, and the string sequences APC and DCS, such as the kitty graphics probe of yuke.
+control = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[_P][^\x1b]*\x1b\\)")
 
 with tempfile.TemporaryDirectory(prefix="yuke-vim-terminal-") as directory:
     root = Path(directory)

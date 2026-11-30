@@ -1,4 +1,4 @@
-import { connect, listen, type UnixConnection } from "yuke:net";
+import { connect, listen, type UnixConn } from "yuke:net";
 
 /** The pause after a failed accept, such as one with too many open files. */
 const ACCEPT_RETRY_MS = 1000;
@@ -9,7 +9,7 @@ export function sleep(ms: number): Promise<void> {
 }
 
 /** Read one JSON line. A stream chunk can hold only part of a UTF-8 character or a message. */
-export async function readFrame(connection: UnixConnection): Promise<unknown> {
+export async function readFrame(connection: UnixConn): Promise<unknown> {
   const reader = connection.readable.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -26,13 +26,13 @@ export async function readFrame(connection: UnixConnection): Promise<unknown> {
 }
 
 /** Write one JSON line. Each connection carries one request and one response. */
-export function writeFrame(connection: UnixConnection, value: unknown): Promise<void> {
-  return connection.write(new TextEncoder().encode(`${JSON.stringify(value)}\n`));
+export async function writeFrame(connection: UnixConn, value: unknown): Promise<void> {
+  await connection.write(new TextEncoder().encode(`${JSON.stringify(value)}\n`));
 }
 
 /** Send one request and read its result. A successful response does not mean that an agent finished its work. */
 export async function request(path: string, value: unknown, signal: AbortSignal): Promise<unknown> {
-  using connection = await connect({ path, signal });
+  using connection = await connect({ transport: "unix", path, signal });
   await writeFrame(connection, value);
 
   const response = await readFrame(connection);
@@ -44,7 +44,7 @@ export async function request(path: string, value: unknown, signal: AbortSignal)
 }
 
 /** Answer one request. A failure of the handler goes back to the peer as its error. */
-async function answer(connection: UnixConnection, handle: (value: unknown) => Promise<unknown>): Promise<void> {
+async function answer(connection: UnixConn, handle: (value: unknown) => Promise<unknown>): Promise<void> {
   using held = connection;
 
   let response: unknown;
@@ -69,12 +69,12 @@ export function serve(
 ): () => Promise<void> {
   const controller = new AbortController();
   const stopping = AbortSignal.any([signal, controller.signal]);
-  const listener = listen({ path, signal: stopping });
+  const listener = listen({ transport: "unix", path, signal: stopping });
   const tasks = new Set<Promise<void>>();
 
   const accepting = (async () => {
     while (!stopping.aborted) {
-      let connection: UnixConnection;
+      let connection: UnixConn;
       try {
         connection = await listener.accept();
       } catch (error) {
