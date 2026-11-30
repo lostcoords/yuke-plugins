@@ -16,8 +16,8 @@ import {
 import { Titles } from "../src/titles.ts";
 import { withServices } from "./support.ts";
 
-const PRIMARY = { model: "anthropic/claude-fable-5", reasoning: "default" };
-const FALLBACK = { model: "openai/gpt-4.1", reasoning: "default" };
+const PRIMARY = { model: "test/chat", reasoning: "default" };
+const FALLBACK = { model: "test/responses", reasoning: "default" };
 
 /** A plugin that holds each main round, so a test observes the independent title request first. */
 function mainRoundGate() {
@@ -98,8 +98,8 @@ test("the first user message gets a short title without changing conversation hi
     [host.requests[0]?.tools, host.requests[0]?.messages],
     [[], [{ role: "user", text: "Can you fix login after the access token expires?" }]],
   );
-  assertEquals((host.requests[0]?.body as { model: string } | undefined)?.model, "claude-fable-5");
-  assertEquals((host.requests[1]?.body as { model: string } | undefined)?.model, "MiniMax-M3");
+  assertEquals((host.requests[0]?.body as { model: string } | undefined)?.model, "chat");
+  assertEquals((host.requests[1]?.body as { model: string } | undefined)?.model, "messages");
   assertEquals(host.requests[2]?.messages, [
     { role: "user", text: "Can you fix login after the access token expires?" },
     { role: "assistant", text: "The refresh is fixed." },
@@ -122,7 +122,7 @@ test("a failed primary request tries the next chosen model", async () => {
   assertEquals(await state.title(), "Repair token refresh");
   assertEquals(
     host.requests.map((request) => (request.body as { model: string }).model),
-    ["claude-fable-5", "gpt-4.1", "MiniMax-M3"],
+    ["chat", "responses", "messages"],
   );
 });
 
@@ -141,7 +141,7 @@ test("an overlong title falls back and unavailable configured models do not use 
   assertEquals(await state.title(), "Repair login");
   assertEquals(
     host.requests.map((request) => (request.body as { model: string }).model),
-    ["claude-fable-5", "gpt-4.1", "MiniMax-M3"],
+    ["chat", "responses", "messages"],
   );
 });
 
@@ -240,7 +240,7 @@ test("notifications do not name sessions and regeneration uses the first display
     assertEquals(await state.title(), "Second title");
     assertEquals(
       host.requests
-        .filter((request) => (request.body as { model: string }).model === "claude-fable-5")
+        .filter((request) => (request.body as { model: string }).model === "chat")
         .map((request) => request.messages),
       [[{ role: "user", text: "Explain this API." }], [{ role: "user", text: "Explain this API." }]],
     );

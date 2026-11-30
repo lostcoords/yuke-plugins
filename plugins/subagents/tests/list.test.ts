@@ -119,9 +119,9 @@ test("the list shows a running subagent below the composer of its parent, also w
   await spawn(state, "Read the store");
   const [child] = await state.children();
 
-  assertEquals(squeezed(state.frame).at(-1), "Read the store MiniMax-M3 0s");
+  assertEquals(squeezed(state.frame).at(-1), "Read the store messages 0s");
   await state.chat.show(child as string);
-  assertEquals(squeezed(state.frame).at(-1), "Read the store MiniMax-M3 0s");
+  assertEquals(squeezed(state.frame).at(-1), "Read the store messages 0s");
 
   await state.chat.show(state.parent.id);
   await state.parent.call("stop", { id: child });
@@ -172,7 +172,7 @@ test("the waiting row hides while a turn of the parent runs", async () => {
   await waitForSettled();
 
   const rows = squeezed(state.frame);
-  assertEquals(rows.at(-1), "Read the store MiniMax-M3 0s");
+  assertEquals(rows.at(-1), "Read the store messages 0s");
   assertEquals(
     rows.some((row) => row.startsWith("Waiting for")),
     false,
@@ -190,7 +190,7 @@ test("a short place scrolls to the selected row, so a key never acts on a hidden
   state.frame.key("down");
   state.frame.key("down");
 
-  assertEquals(boldRows(state.frame), ["Read the rest MiniMax-M3 0s"]);
+  assertEquals(boldRows(state.frame), ["Read the rest messages 0s"]);
 });
 
 test("a switch to another root asks, and its stop closes the parent and the subagent and leaves the selection", async () => {
@@ -248,7 +248,7 @@ test("Down on the last row selects the list, and the keys move, leave, and open"
 
   assertEquals(
     [before, first, second, stays, left],
-    [[], ["Read the store MiniMax-M3 0s"], ["Check the tests MiniMax-M3 0s"], ["Check the tests MiniMax-M3 0s"], []],
+    [[], ["Read the store messages 0s"], ["Check the tests messages 0s"], ["Check the tests messages 0s"], []],
   );
   assertEquals([withHint, hinted(state.frame)], [true, false]);
 
@@ -302,7 +302,7 @@ test("Esc leaves the selection and stops there, so the chat does not cancel the 
   state.frame.key("esc");
   await waitForSettled();
 
-  assertEquals(selected, [...before, "Read the store MiniMax-M3 0s"]);
+  assertEquals(selected, [...before, "Read the store messages 0s"]);
   assertEquals(afterFirst, [true, before]);
   assertEquals(working(), false);
 });
@@ -321,7 +321,7 @@ test("Esc leaves the selection and keeps the draft, and a typed character goes t
   state.frame.key("down");
   state.frame.key("r");
 
-  assertEquals([selected, left, boldRows(state.frame)], [["Read the store MiniMax-M3 0s"], [], []]);
+  assertEquals([selected, left, boldRows(state.frame)], [["Read the store messages 0s"], [], []]);
   assertEquals(squeezed(state.frame).at(-3), "dr");
 });
 
@@ -339,7 +339,7 @@ test("Down moves the caret in a draft of many rows, and selects the list only fr
   state.frame.key("down");
 
   assertEquals(inDraft, [[], 1]);
-  assertEquals(boldRows(state.frame), ["Read the store MiniMax-M3 0s"]);
+  assertEquals(boldRows(state.frame), ["Read the store messages 0s"]);
 });
 
 test("a subagent shows its label and goes back to its parent, and the parent is not read-only", async () => {

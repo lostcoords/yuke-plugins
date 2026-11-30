@@ -4,8 +4,8 @@ import { assert, assertEquals, createFrame, createHost, folder, test, waitForSet
 import { openModelDialog } from "../src/model-dialog.ts";
 import { ModelList, type SavedModels } from "../src/models.ts";
 
-const FABLE = { model: "anthropic/claude-fable-5", reasoning: "default" } as const;
-const FABLE_NEXT = { model: "anthropic/claude-fable-5-1", reasoning: "default" } as const;
+const CHAT = { model: "test/chat", reasoning: "default" } as const;
+const RESPONSES = { model: "test/responses", reasoning: "default" } as const;
 const GONE = { model: "gone/model", reasoning: "high" } as const;
 
 /** The settings dialog of the real plugin, in a frame, with `saved` as its settings file. */
@@ -33,18 +33,14 @@ async function openDialog(saved?: unknown) {
 }
 
 test("the dialog marks an unavailable model, and a move action reorders primary and fallback models", async () => {
-  await using state = await openDialog({ models: [FABLE, GONE, FABLE_NEXT] });
+  await using state = await openDialog({ models: [CHAT, GONE, RESPONSES] });
   const { frame } = state;
   assertEquals(
     frame
       .rows()
-      .filter((row) => row.includes("claude-fable-5") || row.includes("gone/model"))
+      .filter((row) => row.includes("test/") || row.includes("gone/model"))
       .map((row) => row.trim().replace(/\s+/gu, " ")),
-    [
-      "> anthropic/claude-fable-5:default primary",
-      "gone/model:high fallback · not ready",
-      "anthropic/claude-fable-5-1:default fallback",
-    ],
+    ["> test/chat:default primary", "gone/model:high fallback · not ready", "test/responses:default fallback"],
   );
 
   // Arrow keys select only. A move action writes the new order.
@@ -52,23 +48,24 @@ test("the dialog marks an unavailable model, and a move action reorders primary 
   frame.key("up");
   frame.key("down");
   await waitForSettled();
-  assertEquals((await state.stored()).models, [FABLE, GONE, FABLE_NEXT]);
+  assertEquals((await state.stored()).models, [CHAT, GONE, RESPONSES]);
   frame.key("U");
   await waitForSettled();
-  assertEquals((await state.stored()).models, [GONE, FABLE, FABLE_NEXT]);
+  assertEquals((await state.stored()).models, [GONE, CHAT, RESPONSES]);
 });
 
 test("a duplicate add leaves one row, and remove can empty the list", async () => {
-  await using state = await openDialog({ models: [FABLE] });
+  await using state = await openDialog({ models: [CHAT] });
   const { frame } = state;
 
   frame.key("a");
   await waitForSettled();
+  frame.paste("test/chat");
   frame.key("enter");
   await waitForSettled();
   frame.key("enter");
   await waitForSettled();
-  assertEquals((await state.stored()).models, [FABLE]);
+  assertEquals((await state.stored()).models, [CHAT]);
 
   frame.key("d");
   await waitForSettled();

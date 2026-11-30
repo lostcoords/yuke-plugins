@@ -65,7 +65,7 @@ test("Anthropic keeps its cache marker on the original prefix, before the side q
     replies: [reply.text("main answer"), reply.text("side answer")],
   });
   const main = await host.openSession({
-    model: { provider: "anthropic", model: "claude-fable-5" },
+    model: { provider: "test", model: "messages" },
   });
   await main.sendMessage("main task");
   await ask(main.id, "side question", new AbortController().signal);
@@ -88,7 +88,7 @@ test("OpenAI keeps the session cache key and the original input prefix", async (
     replies: [reply.text("main answer"), reply.text("side answer")],
   });
   const main = await host.openSession({
-    model: { provider: "openai", model: "gpt-4.1" },
+    model: { provider: "test", model: "responses" },
   });
   await main.sendMessage("main task");
   await ask(main.id, "side question", new AbortController().signal);

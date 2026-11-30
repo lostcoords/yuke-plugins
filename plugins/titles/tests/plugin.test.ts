@@ -38,7 +38,7 @@ test("the settings command saves a picked model and regenerate renames the focus
   assert(frame.rows().some((row) => row.includes("No title models yet")));
   frame.key("a");
   await waitForSettled();
-  frame.paste("anthropic/claude-fable-5");
+  frame.paste("test/chat");
   frame.key("enter");
   await waitForSettled();
   frame.paste("default");
@@ -46,7 +46,7 @@ test("the settings command saves a picked model and regenerate renames the focus
   await waitForSettled();
   frame.key("esc");
   assertEquals(JSON.parse(await readTextFile(`${dataDir}/settings.json`)), {
-    models: [{ model: "anthropic/claude-fable-5", reasoning: "default" }],
+    models: [{ model: "test/chat", reasoning: "default" }],
   });
 
   assertEquals(tui.commands.run("titles:regenerate"), true);
