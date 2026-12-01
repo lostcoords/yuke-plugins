@@ -71,7 +71,7 @@ export function browseHistory(
     ],
   });
 
-  const load = async (): Promise<void> => {
+  const load = async (first = false): Promise<void> => {
     const version = ++loadVersion;
     entries = undefined;
     picker.setItems([]);
@@ -80,6 +80,11 @@ export function browseHistory(
     try {
       const result = await history.list(allSessions ? undefined : sessionId);
       if (dialog.signal.aborted || version !== loadVersion) return;
+      if (first && !allSessions && result.entries.length === 0) {
+        // A session without answers, such as the new session of a start, shows the answers of all sessions.
+        allSessions = true;
+        return load();
+      }
 
       entries = result.entries;
       picker.setItems(entries);
@@ -123,5 +128,5 @@ export function browseHistory(
     await load();
   };
 
-  void load();
+  void load(true);
 }

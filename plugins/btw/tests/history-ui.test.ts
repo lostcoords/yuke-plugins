@@ -67,6 +67,19 @@ scenario(
 );
 
 scenario(
+  "the history of a session without answers shows the answers of all sessions",
+  { width: 100, height: 30 },
+  async (s) => {
+    await new History(s.dataDir).save({ ...record, sessionId: "other-session" });
+
+    openHistory(s.frame);
+
+    await waitForScreen(s.frame, "earlier question");
+    assert(s.frame.rows().join("\n").includes("all sessions"), s.frame.rows().join("\n"));
+  },
+);
+
+scenario(
   "history search finds answer text across sessions without a model call",
   { width: 100, height: 30 },
   async (s) => {
