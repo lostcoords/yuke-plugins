@@ -3,7 +3,7 @@
 import { mkdir, readTextFile, writeTextFile } from "yuke:fs";
 import type { PluginApply, PluginSession, SessionContext, Sessions } from "yuke:plugins";
 import type { QuestionAnswer } from "yuke:protocol";
-import { assertEquals, createHost, type Reply, reply, test, waitForSettled } from "yuke:test";
+import { assert, assertEquals, createHost, type Reply, reply, test, waitForSettled } from "yuke:test";
 import { apply, session } from "../src/index.ts";
 import type { LoggedRun } from "../src/run-log.ts";
 
@@ -271,8 +271,10 @@ test("a stop while the job starts ends the subagent, and the stop does not hang"
   await using _host = host;
   const started = Promise.withResolvers<void>();
   opening.wait = started.promise;
-  await parent.call("spawn_subagent", SPAWN);
-  const id = await childOf(state);
+  const spawned = await parent.call("spawn_subagent", SPAWN);
+  // The held start gives the child no first message, so the session list does not show it.
+  const id = /^Subagent (\S+) runs/.exec(spawned.text)?.[1];
+  assert(id !== undefined, spawned.text);
 
   const stopping = parent.call("stop", { id });
   await waitForSettled();

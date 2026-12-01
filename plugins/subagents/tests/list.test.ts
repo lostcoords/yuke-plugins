@@ -58,7 +58,8 @@ async function shown(replies: readonly Reply[], height = 12) {
   const host = await createHost({
     frame,
     plugins: [
-      { bundled: "chat" },
+      // The empty header has a bold row, as a selected row of the list does.
+      { bundled: "chat", options: { emptyView: false } },
       { folder: `${import.meta.dirname}/..` },
       {
         name: "probe",
