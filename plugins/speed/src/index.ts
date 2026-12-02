@@ -19,8 +19,7 @@ export function apply(ctx: PluginContext): undefined {
   let cancelTimer: (() => void) | undefined;
 
   const focused = (): Meter | undefined => {
-    const view = tui.panes.activePane?.view;
-    const id = view === undefined ? undefined : chat.sessionIdOf(view);
+    const id = chat.sessionId();
     return id === undefined ? undefined : meters.get(id);
   };
   const show = (): void => {
