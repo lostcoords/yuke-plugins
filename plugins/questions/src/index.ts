@@ -47,10 +47,7 @@ export function apply(ctx: PluginContext): undefined {
   let removeItem: (() => void) | undefined;
   let answering = false;
 
-  const focusedSession = (): string | undefined => {
-    const view = tui.panes.activePane?.view;
-    return view === undefined ? undefined : chat.sessionIdOf(view);
-  };
+  const focusedSession = () => chat.sessionId();
   const show = (): void => {
     const id = focusedSession();
     const count = id === undefined ? 0 : (queues.get(id)?.requests.length ?? 0);

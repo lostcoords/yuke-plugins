@@ -1,7 +1,7 @@
+import type { ChatService } from "yuke:chat";
 import type { QuestionAnswer } from "yuke:protocol";
 import type { TestQuestion } from "yuke:test";
 import { assert, assertEquals, createFrame, createHost, reply, test, waitForSettled } from "yuke:test";
-import { apply, session } from "../src/index.ts";
 
 const ASK = {
   questions: [
@@ -17,7 +17,7 @@ const ASK = {
 test("ask_user returns at once, and /questions asks later, keeps a cancelled request, and sends the answers", async () => {
   using frame = createFrame({ width: 80, height: 20 });
   const tui = frame.surface("questions").tui;
-  let shown: string | undefined;
+  let chat: ChatService | undefined;
   const asked: TestQuestion[] = [];
   const answers: (readonly QuestionAnswer[] | undefined)[] = [
     undefined,
@@ -27,24 +27,17 @@ test("ask_user returns at once, and /questions asks later, keeps a cancelled req
     ],
   ];
   await using host = await createHost({
+    frame,
     plugins: [
+      { bundled: "chat" },
       {
-        name: "chat",
-        provides: ["chat"],
+        name: "probe",
+        uses: ["chat"],
         apply(ctx) {
-          ctx.provide("chat", {
-            sessionIdOf: () => shown,
-            addChangeListener: () => () => {},
-          } as never);
+          chat = ctx.get("chat");
         },
       },
-      {
-        name: "questions",
-        uses: ["chat"],
-        apply: (ctx) =>
-          apply({ ...ctx, get: ((name: string) => (name === "tui" ? tui : ctx.get(name as never))) as never }),
-        session,
-      },
+      { folder: `${import.meta.dirname}/..` },
     ],
     replies: [reply.text("Thanks.")],
     onQuestion: (question) => {
@@ -53,8 +46,10 @@ test("ask_user returns at once, and /questions asks later, keeps a cancelled req
     },
   });
   const chatSession = await host.openSession();
-  shown = chatSession.id;
-  tui.panes.split(() => ({ draw: () => {} }));
+  assert(chat !== undefined);
+  frame.start();
+  await chat.show(chatSession.id);
+  await waitForSettled();
   const waiting = () => tui.status.list().find((item) => item.id === "questions:waiting")?.text;
 
   const result = await chatSession.call("ask_user", ASK);
@@ -86,28 +81,26 @@ test("ask_user returns at once, and /questions asks later, keeps a cancelled req
 test("an option label that repeats fails the call, and /questions with no request says so", async () => {
   using frame = createFrame({ width: 80, height: 20 });
   const tui = frame.surface("questions").tui;
-  let shown: string | undefined;
+  let chat: ChatService | undefined;
   await using host = await createHost({
+    frame,
     plugins: [
+      { bundled: "chat" },
       {
-        name: "chat",
-        provides: ["chat"],
+        name: "probe",
+        uses: ["chat"],
         apply(ctx) {
-          ctx.provide("chat", { sessionIdOf: () => shown, addChangeListener: () => () => {} } as never);
+          chat = ctx.get("chat");
         },
       },
-      {
-        name: "questions",
-        uses: ["chat"],
-        apply: (ctx) =>
-          apply({ ...ctx, get: ((name: string) => (name === "tui" ? tui : ctx.get(name as never))) as never }),
-        session,
-      },
+      { folder: `${import.meta.dirname}/..` },
     ],
   });
   const chatSession = await host.openSession();
-  shown = chatSession.id;
-  tui.panes.split(() => ({ draw: () => {} }));
+  assert(chat !== undefined);
+  frame.start();
+  await chat.show(chatSession.id);
+  await waitForSettled();
   const result = await chatSession.call("ask_user", {
     questions: [{ header: "Mode", question: "Which mode?", options: [{ label: "fast" }, { label: "fast" }] }],
   });
