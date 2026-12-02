@@ -1,14 +1,15 @@
 /**
- * The plugin `dashboard`. An empty chat pane shows a centered start screen: the icon, the name, the folder, the model,
- * the version, and a menu of one-key actions. A menu key works while the pane has no session and the draft is empty,
+ * The plugin `dashboard`. An empty chat shows a centered start screen: the icon, the name, the folder, the model,
+ * the version, and a menu of one-key actions. A menu key works while the chat and its draft are empty,
  * before the first typed key or in Vim Normal mode. `i` types a message that starts with a menu key.
  *
  * The service `dashboard` lets another plugin add an item to the menu.
  */
 
+import type { ChatView } from "yuke:chat";
 import type { PluginContext } from "yuke:plugins";
 import { env } from "yuke:process";
-import { type Canvas, fit, type KeyEvent, measure, type Style, strokeOf, TextEditor } from "yuke:tui";
+import { type Canvas, fit, type KeyEvent, measure, type Style, strokeOf, type TextEditor } from "yuke:tui";
 import { ACCENT, drawIcon, ICON_ROWS, ICON_WIDTH } from "./icon.ts";
 
 /** One row of the menu: the key, its label, and the command that the key runs. */
@@ -88,22 +89,28 @@ export function apply(ctx: PluginContext): undefined {
       return true;
     });
   };
-  const armed = (editor: TextEditor, sessionId: string | undefined): boolean => {
-    if (sessionId !== undefined || editor.state.text !== "" || editor.state.spans.length > 0) return false;
+  const empty = (view: ChatView): boolean =>
+    view.sessionId === view.rootId &&
+    !view.running &&
+    view.transcript.entries.length === 0 &&
+    view.transcript.pending.size === 0;
+  const armed = (view: ChatView): boolean => {
+    const editor = view.composer;
+    if (!empty(view) || editor.state.text !== "" || editor.state.spans.length > 0) return false;
     if (editor.contexts.includes("vim-normal")) return true;
     // Visual mode or another mode of Vim keeps its keys.
     const vim = editor.contexts.find((context) => context.startsWith("vim-"));
     return (vim === undefined || vim === "vim-insert") && !typed.has(editor);
   };
 
-  const stopView = chat.setEmptyView((_mount, pane) => {
+  const stopView = chat.setEmptyView((_mount, view) => {
     let menuRow = -1;
     let menuColumn = 0;
     let shown: DashboardItem[] = [];
     return {
       draw: (canvas: Canvas) => {
         shown = items();
-        const active = armed(pane.composer, pane.sessionId);
+        const active = armed(view);
         let folder = status("chat:folder") ?? tui.startup.folder;
         if (home !== undefined && folder.startsWith(`${home}/`)) folder = `~${folder.slice(home.length)}`;
         const model = status("chat:model") ?? "no model yet";
@@ -142,7 +149,7 @@ export function apply(ctx: PluginContext): undefined {
           }
           row += 1;
           if (active) center("i types a message", DIM);
-          else if (pane.composer.state.text === "" && pane.sessionId === undefined)
+          else if (view.composer.state.text === "" && empty(view))
             center("esc for the menu keys", DIM);
         }
       },
@@ -150,7 +157,7 @@ export function apply(ctx: PluginContext): undefined {
         if (event.action !== "press" || event.button !== "left" || menuRow < 0) return false;
         const item = shown[event.row - menuRow];
         if (item === undefined || event.column < menuColumn || event.column >= menuColumn + MENU_WIDTH) return false;
-        tui.focus(pane.composer);
+        tui.focus(view.composer);
         return tui.commands.run(item.command);
       },
     };
@@ -171,18 +178,14 @@ export function apply(ctx: PluginContext): undefined {
     },
   });
 
-  tui.widgets.addWatcher((mount) => {
-    const editor = mount.widget;
-    if (!(editor instanceof TextEditor) || editor.role !== "composer") return;
-    const sessionId = (): string | undefined =>
-      mount.pane === undefined ? undefined : chat.sessionIdOf(mount.pane.view);
-    // A plugin later in the list extends the composer later, so this handler runs before the one of Vim.
-    const extension = editor.extend(mount.signal);
+  const stopKeys = chat.addViewWatcher((view, signal) => {
+    const editor = view.composer;
+    const extension = editor.extend(signal);
     extension.addChangeListener((change) => {
       if (change.kind === "reset") typed.delete(editor);
     });
     extension.addKeyHandler((event: KeyEvent) => {
-      if (tui.keys.pending() !== "" || !armed(editor, sessionId())) return false;
+      if (tui.keys.pending() !== "" || !armed(view)) return false;
       const key = strokeOf(event);
       const item = items().find((entry) => entry.key === key);
       if (item !== undefined) return tui.commands.run(item.command);
@@ -192,7 +195,7 @@ export function apply(ctx: PluginContext): undefined {
       // Without Vim Normal mode, `i` only disarms the menu, so the next key types.
       return key === "i" && !editor.contexts.includes("vim-normal");
     }, "beforeKeymap");
-    return () => extension.close();
   });
+  ctx.signal.addEventListener("abort", stopKeys, { once: true });
   return undefined;
 }
