@@ -88,8 +88,7 @@ export function apply(ctx: PluginContext): undefined {
     description: "Show the token usage and the estimated cost of the saved sessions",
     slash: "usage",
     run: async () => {
-      const pane = tui.panes.activePane;
-      const id = pane === undefined ? undefined : chat.sessionIdOf(pane.view);
+      const id = chat.sessionId();
       const folder = id === undefined ? tui.startup.folder : (await sessions.get(id)).folder;
       await show(folder);
     },
