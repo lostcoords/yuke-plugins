@@ -128,6 +128,8 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
       running: data.state === "running",
       questions: new Map(data.interactions.map((id) => [id, ""])),
     });
+    // Another conversation has no result yet.
+    if (data.parent === undefined) ended = { state: "idle" };
     refreshStatus();
     refreshShown();
   });
@@ -142,8 +144,8 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
     switch (update.kind) {
       case "state":
         session.running = update.state === "running";
-        // A new turn hides the result of the turn before it.
-        if (session.running) ended = { state: "idle" };
+        // A new turn of a root hides the result of the turn before it. A subagent keeps that result.
+        if (session.running && session.parent === undefined) ended = { state: "idle" };
         break;
       case "interactionRequested":
         session.questions.set(update.interactionId, update.request.questions[0]?.question ?? "");

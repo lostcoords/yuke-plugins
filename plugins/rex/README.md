@@ -6,7 +6,8 @@ Show Yuke in the tabs of [Rex](https://www.superlogical.com/rex) as Rex shows Cl
 yuke plugin add https://github.com/lostcoords/yuke-plugins rex
 ```
 
-Run `/reload` while idle. The plugin works only in a Rex terminal, and does nothing in other terminals.
+Run `/reload` while idle. The plugin works only when Rex runs the Yuke TUI directly, and does nothing in other
+terminals. Inside tmux or over ssh, Rex does not get the reports. The plugin needs `ps`.
 
 ## What Rex shows
 
