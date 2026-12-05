@@ -12,7 +12,7 @@ const titlePollMs = 3000;
 const titleMark = "🦗";
 
 // A child of yuke has no controlling terminal, so it finds the pty of yuke, its parent, and writes to it by path.
-const findTerminal = String.raw`tty=$(ps -o tty= -p "$PPID" | tr -d ' ')
+const findTerminal = `tty=$(ps -o tty= -p "$PPID" | tr -d ' ')
 case $tty in ''|'?'|'??') echo "yuke has no terminal" >&2; exit 1 ;; esac
 printf '/dev/%s' "$tty"`;
 const writeStatus = String.raw`printf '\033]7501;%s\033\\' "$2" > "$1"`;
@@ -195,7 +195,9 @@ function statusBody(status: Status): string {
   pairs.push("app=yuke");
   if ("message" in status) {
     // The protocol takes one line without control characters.
-    const message = Array.from(status.message.replace(/\p{Cc}+/gu, " ").trim()).slice(0, messageLimit).join("");
+    const message = Array.from(status.message.replace(/\p{Cc}+/gu, " ").trim())
+      .slice(0, messageLimit)
+      .join("");
     if (message !== "") pairs.push(`msg=${encode(message)}`);
   }
   return pairs.join(":");
