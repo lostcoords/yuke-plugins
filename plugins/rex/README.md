@@ -37,5 +37,7 @@ Then run `rex config reload`. `rex config check` lists the rule as `yuke`.
   A report can arrive in the middle of a frame and garble that frame.
 - The commands that Yuke runs get `OSC7577_TOKEN`, so such a command can replace the resume command.
 - A rename gives no event, so the plugin reads the session title every 3 seconds.
+- A tab with a label shows that label and not the title. A rename in Rex and a `window_label` in a Lua script set a
+  label. Run `rex window rename ''` in the tab to clear the label.
 
 [MIT](../../LICENSE)
