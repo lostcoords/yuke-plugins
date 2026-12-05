@@ -1,0 +1,11 @@
+{
+  "name": "rex",
+  "version": "0.1.0",
+  "description": "Show the state and the title of a Yuke session in Rex, and let Rex resume it.",
+  "extensions": {
+    "sh.yuke": {
+      "entry": "src/index.ts",
+      "uses": ["chat"]
+    }
+  }
+}
