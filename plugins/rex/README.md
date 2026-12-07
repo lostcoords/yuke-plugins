@@ -12,10 +12,14 @@ terminals. Inside tmux or over ssh, Rex does not get the reports. The plugin nee
 ## What Rex shows
 
 - **State.** The tab shows a spinner while a turn runs, and a badge when Yuke waits for an answer, finishes a turn,
-  or fails. The plugin sends this state with the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+  or fails. While a turn runs, the message names the current tool and the running subagents, such as
+  `exec: npm test · 2 subagents`. The plugin sends this state with the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
   (OSC 7501).
 - **Title.** The tab shows `🦗` and the title of the session: the first message, and then the summary of the
   [titles](../titles) plugin when you install it. Rex has no Yuke icon, so the mark shows a Yuke tab.
+- **Agent note.** The system prompt gets one short section: Yuke runs in a Rex pane, `$REX_BLOCK` names it, and the
+  rex skill tells how to use Rex. Rex installs that skill for other agents in `~/.agents/skills/rex`, where Yuke
+  finds it. If it is missing, run `rex skill setup --agent pi`: Pi uses the same folder and gets no hook.
 - **Resume.** After a restart, Rex can start `yuke --resume <session>` for the shown session. The plugin sends the
   command with the [Program Resume Protocol](https://www.superlogical.com/rex/docs/build/program-resume) (OSC 7577).
 

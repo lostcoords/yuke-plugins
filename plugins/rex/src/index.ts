@@ -1,15 +1,21 @@
 // Rex reads two terminal protocols from the pty of yuke:
 // - OSC 7501, program status: https://www.superlogical.com/rex/docs/build/program-status
 // - OSC 7577, program resume: https://www.superlogical.com/rex/docs/build/program-resume
-import type { Cleanup, PluginContext } from "yuke:plugins";
+import type { Cleanup, PluginContext, SessionContext } from "yuke:plugins";
 import { Command, env } from "yuke:process";
-import type { InteractionId, SessionId, TurnEnd } from "yuke:protocol";
+import type { BlockPosition, InteractionId, SessionId, ToolCall, TurnEnd } from "yuke:protocol";
 import type { Tui } from "yuke:tui";
 
 const writeTimeoutMs = 2000;
 const messageLimit = 200;
 const titlePollMs = 3000;
 const titleMark = "🦗";
+const statusDelayMs = 300;
+const toolSubjectLimit = 60;
+const subjectKeys = ["command", "path", "description", "query", "url"];
+const rexNote =
+  "You run in a Rex terminal. $REX_BLOCK names your pane, and rex commands act on its session. " +
+  "Use the rex skill to open tabs, split panes, run commands, and read other terminals.";
 
 // A child of yuke has no controlling terminal, so it finds the pty of yuke, its parent, and writes to it by path.
 const findTerminal = `tty=$(ps -o tty= -p "$PPID" | tr -d ' ')
@@ -22,7 +28,8 @@ mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | { sha256sum 2>/dev/null || shasu
 printf '\033]7577;%s:mac=%s\033\\' "$body" "$mac" > "$1"`;
 
 type Status =
-  | { readonly state: "idle" | "working" | "done" }
+  | { readonly state: "idle" | "done" }
+  | { readonly state: "working"; readonly message: string }
   | { readonly state: "blocked" | "error"; readonly message: string };
 
 interface Session {
@@ -30,6 +37,15 @@ interface Session {
   running: boolean;
   /** The text of each open question. */
   readonly questions: Map<InteractionId, string>;
+  /** The running tool calls, by position, oldest first. */
+  readonly tools: Map<string, string>;
+}
+
+/** Adds a short note about Rex to the system prompt. */
+export function session(s: SessionContext): undefined {
+  if (!env.get("REX_BLOCK")) return undefined;
+  s.addHook("prompt.build", (event) => ({ sections: { ...event.sections, rex: rexNote } }));
+  return undefined;
 }
 
 export function apply(ctx: PluginContext): Cleanup | undefined {
@@ -48,6 +64,7 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
   let sentStatus = "";
   let sentResume = "";
   let failed = false;
+  let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let queue = Promise.resolve();
   let title: string | undefined;
   let titleRequest = 0;
@@ -67,6 +84,15 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
     return queue;
   }
 
+  // Tool calls change the status often, so one report covers the changes of a short time.
+  function scheduleStatus(): void {
+    if (statusTimer !== undefined) return;
+    statusTimer = setTimeout(() => {
+      statusTimer = undefined;
+      refreshStatus();
+    }, statusDelayMs);
+  }
+
   function refreshStatus(): void {
     const body = statusBody(currentStatus());
     if (body === sentStatus) return;
@@ -78,8 +104,20 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
     for (const session of sessions.values()) {
       for (const question of session.questions.values()) return { state: "blocked", message: question };
     }
-    for (const session of sessions.values()) if (session.running) return { state: "working" };
-    return ended;
+    let tool = "";
+    let running = false;
+    let subagents = 0;
+    for (const session of sessions.values()) {
+      if (!session.running) continue;
+      running = true;
+      if (session.parent !== undefined) subagents++;
+      else for (const text of session.tools.values()) tool = text;
+    }
+    if (!running) return ended;
+
+    const parts = tool === "" ? [] : [tool];
+    if (subagents > 0) parts.push(subagents === 1 ? "1 subagent" : `${subagents} subagents`);
+    return { state: "working", message: parts.join(" · ") };
   }
 
   /** The root of the shown tree. A child session shows read-only, so the root is the conversation. */
@@ -127,6 +165,7 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
       parent: data.parent,
       running: data.state === "running",
       questions: new Map(data.interactions.map((id) => [id, ""])),
+      tools: new Map(),
     });
     // Another conversation has no result yet.
     if (data.parent === undefined) ended = { state: "idle" };
@@ -144,6 +183,7 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
     switch (update.kind) {
       case "state":
         session.running = update.state === "running";
+        if (!session.running) session.tools.clear();
         // A new turn of a root hides the result of the turn before it. A subagent keeps that result.
         if (session.running && session.parent === undefined) ended = { state: "idle" };
         break;
@@ -153,6 +193,14 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
       case "interactionClosed":
         session.questions.delete(update.interactionId);
         break;
+      case "toolStarted":
+        session.tools.set(positionKey(update.position), describeTool(update.call));
+        scheduleStatus();
+        return;
+      case "toolFinished":
+        session.tools.delete(positionKey(update.position));
+        scheduleStatus();
+        return;
       case "commit":
         // The result of a subagent is no result for the user.
         if (update.commit.end === undefined || session.parent !== undefined) return;
@@ -172,6 +220,7 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
   return async () => {
     removeChangeListener();
     clearInterval(titleTimer);
+    clearTimeout(statusTimer);
     // The plugin signal is already aborted during cleanup. Rex drops the resume record itself when yuke exits.
     await report(writeStatus, "state=clear", AbortSignal.timeout(writeTimeoutMs));
   };
@@ -187,6 +236,32 @@ function endStatus(end: TurnEnd): Status {
     case "failed":
       return { state: "error", message: end.error };
   }
+}
+
+/** The key of a tool call: its event and its block. */
+function positionKey(position: BlockPosition): string {
+  return `${String(position.eventNumber)}:${position.blockIndex}`;
+}
+
+/** The tool name and its main argument, such as `exec: npm test`. */
+function describeTool(call: ToolCall): string {
+  let args: unknown;
+  try {
+    args = JSON.parse(call.arguments || "{}");
+  } catch {
+    return call.name;
+  }
+  if (typeof args !== "object" || args === null) return call.name;
+
+  const record = args as Record<string, unknown>;
+  const key = subjectKeys.find((name) => typeof record[name] === "string");
+  const subject = key === undefined ? Object.values(record).find((value) => typeof value === "string") : record[key];
+  if (typeof subject !== "string") return call.name;
+
+  const line = subject.replace(/\s+/g, " ").trim();
+  if (line === "") return call.name;
+  const short = Array.from(line);
+  return `${call.name}: ${short.length > toolSubjectLimit ? `${short.slice(0, toolSubjectLimit - 1).join("")}…` : line}`;
 }
 
 function statusBody(status: Status): string {
