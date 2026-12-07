@@ -112,11 +112,7 @@ export function apply(ctx: PluginContext): undefined {
           stop: () => run.parentHandle.stopJob(id),
         })),
     anyRunning: () => runs.size > 0,
-    label: (session) => {
-      if (!subagents.has(session)) return undefined;
-      const label = subagents.get(session);
-      return label === undefined ? "Subagent" : `Subagent: ${label}`;
-    },
+    subagent: (session) => (subagents.has(session) ? { label: subagents.get(session) } : undefined),
   });
 }
 

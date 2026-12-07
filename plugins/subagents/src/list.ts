@@ -4,8 +4,8 @@ import { fit, measure } from "yuke:tui";
 export interface ListEntry {
   readonly label: string;
   readonly model: string;
-  /** The clock of `tui.now` at its start. */
-  readonly started: number;
+  /** The clock of `tui.now` at its start, or `undefined` for a subagent that ended. */
+  readonly started: number | undefined;
 }
 
 /** The count of subagents that the list shows. A longer list ends with a row that counts the others. */
@@ -35,7 +35,7 @@ function clip(text: string, cells: number): string {
  */
 export function listRows(entries: readonly ListEntry[], width: number, now: number): string[] {
   const shown = entries.slice(0, SHOWN);
-  const times = shown.map((entry) => elapsed(entry.started, now));
+  const times = shown.map((entry) => (entry.started === undefined ? "done" : elapsed(entry.started, now)));
   const timeCells = Math.max(0, ...times.map(measure));
   const modelCells = Math.max(0, ...shown.map((entry) => measure(entry.model)));
   const labelCells = Math.max(0, ...shown.map((entry) => measure(entry.label)));
