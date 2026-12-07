@@ -8,6 +8,7 @@ Small, independent plugins for [Yuke](https://github.com/lostcoords/yuke).
 | --- | --- |
 | [btw](plugins/btw) | Parallel side questions without changing the main conversation. |
 | [mailbox](plugins/mailbox) | Direct messages between open Yuke sessions on the same machine. |
+| [rex](plugins/rex) | The state, the title, and the resume of Yuke in the tabs of Rex. |
 | [subagents](plugins/subagents) | New agents with their own context that report to the agent. |
 | [titles](plugins/titles) | Short session titles with a model picker and optional fallbacks. |
 
