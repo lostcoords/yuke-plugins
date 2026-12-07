@@ -73,28 +73,54 @@ async function opened(file?: string, answers = 0) {
     replies: Array.from({ length: answers }, () => reply.text("Done.")),
   });
   const parent = await host.openSession();
-  return { host, parent, created, tools, notices, session: () => parentSettings as SessionSettings };
+  return { host, parent, created, tools, notices, dataDir, session: () => parentSettings as SessionSettings };
 }
 
 const file = (saved: SavedModels) => JSON.stringify(saved);
 const argument = (state: Awaited<ReturnType<typeof opened>>) =>
-  state.tools.get("spawn_subagent")?.inputSchema.properties.model as { readonly enum?: readonly string[] } | undefined;
+  state.tools.get("spawn_subagent")?.inputSchema.properties.model as { readonly type: string } | undefined;
 
-test("an empty list gives no model argument, and a subagent uses the session model", async () => {
-  const state = await opened(undefined, 1);
+const MODELS_NOTE = (ids: string) =>
+  `<system_notification plugin="subagents">The subagent models are now: ${ids}. Use one as the model argument of spawn_subagent, or omit it to use the default of the user.</system_notification>`;
+
+test("an empty list tells the model nothing, and a subagent uses the session model", async () => {
+  const state = await opened(undefined, 2);
   await using _host = state.host;
 
+  await state.parent.sendMessage("Hi.");
+  await waitForSettled();
   await state.parent.call("spawn_subagent", SPAWN);
 
-  assertEquals(argument(state), undefined);
+  assertEquals(argument(state)?.type, "string");
+  assertEquals(state.host.requests[0]?.messages.at(-1)?.text, "Hi.");
   assertEquals(state.created, [state.session()]);
 });
 
-test("the model argument lists the saved models of ready providers", async () => {
-  const state = await opened(file({ models: [OPUS_ENTRY, GONE_ENTRY] }));
+test("the next input tells the ready models once, and again after each change of the list", async () => {
+  const state = await opened(file({ models: [OPUS_ENTRY, GONE_ENTRY] }), 5);
   await using _host = state.host;
+  const texts = () => state.host.requests.map((request) => request.messages.at(-1)?.text);
+  const send = async (text: string) => {
+    await state.parent.sendMessage(text);
+    await waitForSettled();
+  };
 
-  assertEquals(argument(state)?.enum, ["anthropic/claude-opus:high"]);
+  await send("One.");
+  await send("Two.");
+  const sonnet = { model: "anthropic/claude-sonnet", reasoning: "default" };
+  await writeTextFile("settings.json", file({ models: [OPUS_ENTRY, sonnet] }), { folder: state.dataDir });
+  await send("Three.");
+  await writeTextFile("settings.json", file({ models: [] }), { folder: state.dataDir });
+  await send("Four.");
+  await send("Five.");
+
+  assertEquals(texts(), [
+    `${MODELS_NOTE("anthropic/claude-opus:high")}\nOne.`,
+    "Two.",
+    `${MODELS_NOTE("anthropic/claude-opus:high, anthropic/claude-sonnet:default")}\nThree.`,
+    `<system_notification plugin="subagents">The list of subagent models is now empty. Omit the model argument of spawn_subagent.</system_notification>\nFour.`,
+    "Five.",
+  ]);
 });
 
 test("a chosen model sets the model and the reasoning, and it keeps the other settings", async () => {
@@ -158,14 +184,13 @@ test("a file that is not JSON names the file in the notice", async () => {
   );
 });
 
-test("a broken file gives a notice and no model argument, and a spawn names the file", async () => {
+test("a broken file gives a notice, and a spawn names the file", async () => {
   const state = await opened(`{ "models": 3 }`);
   await using _host = state.host;
 
   const result = await state.parent.call("spawn_subagent", SPAWN);
   await waitForSettled();
 
-  assertEquals(argument(state), undefined);
   assertEquals(
     state.notices.some((text) => text.includes("settings.json needs")),
     true,
@@ -214,7 +239,7 @@ test("an add picks a model and a level, and the list saves it", async () => {
   await waitForSettled();
 
   assertEquals((await state.stored()).models, [OPUS_ENTRY]);
-  assert(state.frame.rows().join("\n").includes("The model list changes in new sessions."));
+  assert(state.frame.rows().join("\n").includes("The agent reads the new list with the next message."));
 });
 
 test("enter sets the default, the session row clears it, and d removes a model and its default", async () => {

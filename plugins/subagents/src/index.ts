@@ -33,6 +33,9 @@ const MESSAGE_DESCRIPTION =
 const BACKGROUND_DESCRIPTION =
   "Run in the background and return at once. Set it to false only when your next step depends on the result.";
 
+const MODEL_DESCRIPTION =
+  "A subagent model id from the newest list in a notification of the subagents plugin. Omit it to use the default of the user.";
+
 const WAIT_RULE = "Its final message arrives as a notification, so do not sleep, poll, or guess the result.";
 
 const LEAVE_RULE =
@@ -124,9 +127,12 @@ export async function session(s: SessionContext): Promise<undefined> {
     s.addHook("prompt.build", (event) => ({ sections: { ...event.sections, subagent: SUBAGENT_PROMPT } }));
     return;
   }
-  // The tool text is fixed for the session, so the prompt cache holds. A new list reaches the next session.
-  const ids = await readyIds(s);
+  // The tool text never changes, so the prompt cache holds. The model reads the list in a notification.
+  await models
+    .read()
+    .catch((error: unknown) => s.notify("error", `the subagent models did not load: ${String(error)}`));
   await tellInterrupted(s);
+  tellModels(s);
 
   s.tools.add({
     name: "spawn_subagent",
@@ -138,16 +144,13 @@ export async function session(s: SessionContext): Promise<undefined> {
         description: { type: "string", description: "A label of 3 to 5 words for the user." },
         message: { type: "string", description: "The brief of the subagent." },
         background: { type: "boolean", description: BACKGROUND_DESCRIPTION },
-        ...(ids.length === 0
-          ? {}
-          : { model: { type: "string", enum: ids, description: "Omit it to use the default of the user." } as const }),
+        model: { type: "string", description: MODEL_DESCRIPTION },
       },
       required: ["description", "message", "background"],
     },
     hints: { title: "Subagent", subject: { argument: "description", kind: "text" } },
     async execute(args, context) {
-      // The schema has `model` only when the list of models is not empty, so the type of `args` lacks it.
-      const settings = await settingsOf(s, (args as { readonly model?: string }).model);
+      const settings = await settingsOf(s, args.model);
       const id = await sessions.create(settings, { parent: s.sessionId });
       return run(s, context, id, args.description, args.message, args.background, settings.model.model);
     },
@@ -211,16 +214,34 @@ async function tellInterrupted(s: SessionContext): Promise<void> {
   });
 }
 
-/** The ids of the saved models with a ready provider. A broken file gives a notice and no `model` argument. */
-async function readyIds(s: SessionContext): Promise<string[]> {
-  try {
-    const providers = await models.providers();
-    const saved = await models.read();
-    return saved.models.filter((entry) => resolveModel(entry, providers) !== undefined).map(modelId);
-  } catch (error) {
-    s.notify("error", `the subagent models did not load: ${String(error)}`);
-    return [];
-  }
+/**
+ * Tell the model the ready subagent models with the next input, when they differ from the list that it read last. The
+ * text goes after the cached conversation, so a change of the list keeps the prompt cache. The user does not see it.
+ */
+function tellModels(s: SessionContext): void {
+  // A new process told nothing yet, so the model reads a list that is not empty again.
+  let told = "";
+  s.addHook("input.before", async (event) => {
+    // A broken file gave a notice at the start, and a spawn names it.
+    const ids = await readyIds().catch(() => undefined);
+    if (ids === undefined) return undefined;
+    const key = ids.join("\n");
+    if (key === told) return undefined;
+    told = key;
+    const text =
+      ids.length === 0
+        ? "The list of subagent models is now empty. Omit the model argument of spawn_subagent."
+        : `The subagent models are now: ${ids.join(", ")}. Use one as the model argument of spawn_subagent, or omit it to use the default of the user.`;
+    const note = `<system_notification plugin="subagents">${text}</system_notification>`;
+    return { replace: { blocks: [{ kind: "userText", text: note }, ...event.blocks] } };
+  });
+}
+
+/** The ids of the saved models with a ready provider. A broken file throws. */
+async function readyIds(): Promise<string[]> {
+  const providers = await models.providers();
+  const saved = await models.read();
+  return saved.models.filter((entry) => resolveModel(entry, providers) !== undefined).map(modelId);
 }
 
 /** The settings of a new subagent: the model `chosen`, else the default of the user, else the session model. */

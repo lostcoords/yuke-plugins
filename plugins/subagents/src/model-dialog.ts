@@ -4,7 +4,7 @@ import { type ModelEntry, type ModelList, modelId, resolveModel, type SavedModel
 /** The row of the session model: it is first, and no key removes it. */
 const SESSION = "Session model";
 
-const CHANGED = "The model list changes in new sessions.";
+const CHANGED = "The agent reads the new list with the next message.";
 
 /** Open the dialog of the model list. */
 export async function openModelDialog(tui: Tui, list: ModelList, fail: (text: string) => void): Promise<void> {
