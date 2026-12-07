@@ -161,6 +161,48 @@ test("a question of the parent keeps its keys while a subagent shows", async () 
   assertEquals([asked, state.frame.rows().includes("❯ Beta"), hinted(state.frame)], [true, true, false]);
 });
 
+test("a shown subagent that ended keeps a row in sight when the list is full", async () => {
+  const state = await shown(
+    [
+      reply.stall("A"),
+      reply.text("Done."),
+      reply.text("Thanks."),
+      reply.stall("C"),
+      reply.stall("D"),
+      reply.stall("E"),
+    ],
+    20,
+  );
+  using _frame = state.frame;
+  await using _host = state.host;
+  await spawn(state, "A", "B");
+  await spawn(state, "C", "D", "E");
+  const [, ended] = await state.children();
+
+  await state.chat.show(ended as string);
+
+  assertEquals(squeezed(state.frame).slice(-6), [
+    " main",
+    " A messages 0s",
+    " C messages 0s",
+    " D messages 0s",
+    "● B done",
+    " + 1 more",
+  ]);
+});
+
+test("a short place scrolls to the shown subagent when no row has the cursor", async () => {
+  const state = await shown([reply.stall("One"), reply.stall("Two"), reply.stall("Three")], 4);
+  using _frame = state.frame;
+  await using _host = state.host;
+  await spawn(state, "Read the store", "Check the tests", "Read the rest");
+  const children = await state.children();
+
+  await state.chat.show(children[2] as string);
+
+  assert(squeezed(state.frame).includes("● Read the rest messages 0s"));
+});
+
 const READ: ListEntry = { label: "Read the store", model: "claude-opus-5-5", started: 0 };
 const CHECK: ListEntry = { label: "Check the tests", model: "claude-opus-5-5", started: 64_000 };
 

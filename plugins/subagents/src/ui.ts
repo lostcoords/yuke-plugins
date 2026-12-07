@@ -6,23 +6,17 @@ import { type ListEntry, listRows, SHOWN } from "./list.ts";
 import { openModelDialog } from "./model-dialog.ts";
 import type { ModelList } from "./models.ts";
 
-/** A running subagent, as the terminal interface needs it. */
-export interface ListedRun extends ListEntry {
-  readonly id: SessionId;
-  /** Stop its job. */
-  readonly stop: () => Promise<void>;
-}
-
-/** A row of a subagent in the list. A subagent that ended has no `stop`. */
+/** A subagent in the list. A subagent that ended has no `stop`. */
 interface Listed extends ListEntry {
   readonly id: SessionId;
+  /** Stop its job. */
   readonly stop?: () => Promise<void>;
 }
 
 /** What the interface reads of the plugin. */
 export interface UiSource {
   /** The running subagents of `parent`, oldest first. */
-  readonly running: (parent: SessionId) => readonly ListedRun[];
+  readonly running: (parent: SessionId) => readonly Listed[];
   /** The child session `session` when it is a subagent, with its label when this process knows it. */
   readonly subagent: (session: SessionId) => { readonly label: string | undefined } | undefined;
   /** Whether any subagent runs. */
@@ -61,12 +55,19 @@ export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, sourc
     if (shown === undefined || shown === view.rootId || running.some((run) => run.id === shown)) return running;
     const subagent = source.subagent(shown);
     if (subagent === undefined) return running;
-    return [...running, { id: shown, label: subagent.label ?? "Subagent", model: "", started: undefined }];
+    const rows = [...running];
+    // The row goes last, but within the rows that show.
+    rows.splice(Math.min(rows.length, SHOWN - 1), 0, {
+      id: shown,
+      label: subagent.label ?? "Subagent",
+      model: "",
+      started: undefined,
+    });
+    return rows;
   };
 
   /** The ids of the rows that the cursor can reach: the root, and the subagents that show. */
-  const idsOf = (view: ChatView): SessionId[] => {
-    const entries = entriesOf(view);
+  const idsOf = (view: ChatView, entries = entriesOf(view)): SessionId[] => {
     if (entries.length === 0 || view.rootId === undefined) return [];
     return [view.rootId, ...entries.slice(0, SHOWN).map((entry) => entry.id)];
   };
@@ -140,13 +141,13 @@ export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, sourc
     const rowsAt = (width: number): { text: string; mark: string }[] => {
       const entries = entriesOf(view);
       if (entries.length === 0) return [];
-      const ids = idsOf(view);
+      const ids = idsOf(view, entries);
       const texts = [MAIN, ...listRows(entries, width - MARK_CELLS, tui.now())];
       const shown = view.sessionId;
       const at = focused() && cursor !== undefined && cursor.parent === view.rootId ? cursor.index : undefined;
       return texts.map((text, index) => {
         const id = ids[index];
-        const mark = index === at ? "›" : id !== undefined && id === shown ? "●" : " ";
+        const mark = index === at ? "›" : id === shown ? "●" : " ";
         return { text, mark };
       });
     };
@@ -154,8 +155,9 @@ export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, sourc
       heightFor: (width) => rowsAt(width).length,
       draw: (canvas) => {
         const rows = rowsAt(canvas.width);
-        const at = rows.findIndex((row) => row.mark === "›");
-        // A short place scrolls, so the row of the cursor stays in sight.
+        const cursorAt = rows.findIndex((row) => row.mark === "›");
+        const at = cursorAt >= 0 ? cursorAt : rows.findIndex((row) => row.mark === "●");
+        // A short place scrolls, so the row of the cursor, else of the shown session, stays in sight.
         const first = Math.max(0, at - canvas.height + 1);
         for (const [line, row] of rows.slice(first, first + canvas.height).entries()) {
           const style: CanvasStyle =
@@ -246,8 +248,7 @@ export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, sourc
     signal.addEventListener("abort", () => {
       if (current === view) current = undefined;
       // A stop of the plugin removes the hint itself, and its tui takes no more calls.
-      if (ctx.signal.aborted) removeHint = undefined;
-      else close();
+      if (!ctx.signal.aborted) close();
     });
     const composer = view.composer;
     const extension = composer.extend(signal);
