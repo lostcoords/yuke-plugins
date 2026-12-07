@@ -1,6 +1,6 @@
 // The tools of the plugin on a test host: reports, follow-ups, stops, moves, questions, and the prompt of a subagent.
 
-import { mkdir, readTextFile, writeTextFile } from "yuke:fs";
+import { FileSystemError, mkdir, readTextFile, writeTextFile } from "yuke:fs";
 import type { PluginApply, PluginSession, SessionContext, Sessions } from "yuke:plugins";
 import type { QuestionAnswer } from "yuke:protocol";
 import { assert, assertEquals, createHost, type Reply, reply, test, waitForSettled } from "yuke:test";
@@ -528,8 +528,9 @@ async function logged(dataDir: string, parent: string): Promise<readonly string[
   try {
     const text = await readTextFile(`${parent}.json`, { folder: `${dataDir}/running` });
     return (JSON.parse(text) as { readonly id: string }[]).map((run) => run.id);
-  } catch {
-    return [];
+  } catch (error) {
+    if (error instanceof FileSystemError && error.code === "ENOENT") return [];
+    throw error;
   }
 }
 
