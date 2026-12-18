@@ -25,4 +25,6 @@ The composer starts in Insert mode. Press **Esc** or **Ctrl+[** for Normal mode.
 
 Enter submits as usual. In Normal mode, `/` starts a slash command. Use Insert mode for terminal paste.
 
+Another plugin can keep the composer in Insert mode, as on a phone: while the composer has the keymap context `vim-insert-only`, each key goes to Insert mode, and Esc goes on to the keymap of the chat, which interrupts a turn.
+
 [MIT](../../LICENSE) · [Vim license](LICENSE.vim.txt)

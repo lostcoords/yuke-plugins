@@ -12,6 +12,9 @@ import type { Registers } from "./registers.ts";
 import { afterLine, firstNonblank, lineEnd, lineStart, type Range as MotionRange, Navigation } from "./text.ts";
 
 type Mode = "insert" | "normal" | "visual" | "visual-line";
+
+/** The keymap context that another plugin sets on a composer to keep it in Insert mode, as on a phone. */
+const insertOnly = "vim-insert-only";
 interface Snapshot {
   text: string;
   caret: number;
@@ -170,6 +173,7 @@ export class ComposerEditor {
       return false;
     });
     extension.addPasteHandler(() => {
+      this.#keepInsert(editor, state);
       this.#reset(state);
       return state.mode !== "insert";
     });
@@ -1131,11 +1135,23 @@ export class ComposerEditor {
     this.#reset(state);
   }
 
+  /** With the insert-only context, go to Insert mode. Gives whether the context is on. */
+  #keepInsert(editor: TextEditor, state: ComposerState): boolean {
+    if (!editor.contexts.includes(insertOnly)) return false;
+    if (state.mode !== "insert") {
+      this.cancel(editor);
+      this.#insert(editor, state, "i", 1);
+    }
+    return true;
+  }
+
   #onKey(editor: TextEditor, event: KeyEvent) {
     const state = this.#states.get(editor);
     if (state === undefined) return false;
     const normalized = strokeOf(event);
     const stroke = normalized === "space" ? " " : normalized;
+    // Esc goes on to the keymap, as to the interrupt of the chat.
+    if (this.#keepInsert(editor, state) && (stroke === "esc" || stroke === "ctrl+[")) return false;
     if (
       state.mode === "normal" &&
       stroke === "down" &&

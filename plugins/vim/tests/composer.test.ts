@@ -420,3 +420,23 @@ test("insert mode keeps native backspace, delete, and word deletion", async () =
   frame.key("alt+backspace");
   assertEquals(fixture.editor.state.text, "ef");
 });
+
+test("the insert-only context keeps Insert mode and gives Escape to the keymap", async () => {
+  await using fixture = await composer("ab", 2);
+  const frame = fixture.frame;
+  frame.key("esc");
+  assertEquals(fixture.surface.tui.status.list().find((item) => item.id === "vim:mode")?.text, "NORMAL");
+
+  const signal = new AbortController();
+  fixture.editor.extend(signal.signal).setContexts(["vim-insert-only"]);
+  frame.key("x");
+  assertEquals(fixture.editor.state.text, "axb");
+  frame.key("esc");
+  frame.key("d d");
+  assertEquals(fixture.editor.state.text, "axddb");
+  assertEquals(fixture.surface.tui.status.list().find((item) => item.id === "vim:mode")?.text, "INSERT");
+
+  signal.abort();
+  frame.key("esc");
+  assertEquals(fixture.surface.tui.status.list().find((item) => item.id === "vim:mode")?.text, "NORMAL");
+});
