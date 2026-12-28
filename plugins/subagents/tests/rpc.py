@@ -236,7 +236,7 @@ def background_flow(client, model, cwd):
 
     # The job id alone is enough for a client: it names the session of the subagent.
     assert children(client, parent) == [item['id']]
-    client.call('session/load', {'sessionId': item['id']})
+    client.call('session/load', {'sessionId': item['id'], 'history': {'kind': 'tail', 'limit': 100}})
     client.until(
         'the transcript of the subagent',
         lambda message: message.get('params', {}).get('sessionId') == item['id'] and 'Two tables.' in json.dumps(message),
@@ -347,7 +347,7 @@ def restart_flow(env, work, model):
     second = Client(env, work)
     try:
         second.call('initialize', {'protocolVersion': 1, 'clientInfo': {'name': 'rpc.py', 'version': '0'}})
-        second.call('session/load', {'sessionId': parent})
+        second.call('session/load', {'sessionId': parent, 'history': {'kind': 'tail', 'limit': 100}})
         notice = second.until(
             'the notice of the interrupted subagent',
             lambda message: message.get('method') == 'notice' and 'interrupted' in json.dumps(message),
@@ -386,7 +386,7 @@ def main():
         work = root / 'work'
         work.mkdir()
         (config / 'asker/plugin.json').write_text(
-            json.dumps({'name': 'asker', 'version': '0.1.0', 'extensions': {'sh.yuke': {'entry': 'index.js'}}})
+            json.dumps({'name': 'asker', 'version': '0.1.0', 'extensions': {'sh.yuke': {'server': 'index.js'}}})
         )
         (config / 'asker/index.js').write_text(ASKER)
         (config / 'config.json').write_text(json.dumps({'plugins': [str(PLUGIN), './asker']}))

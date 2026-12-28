@@ -1,11 +1,11 @@
 // The tools of the plugin on a test host: reports, follow-ups, stops, moves, questions, and the prompt of a subagent.
 
 import { FileSystemError, mkdir, readTextFile, writeTextFile } from "yuke:fs";
-import type { ServerApply, PluginSession, SessionContext, Sessions } from "yuke:plugins";
+import type { PluginSession, ServerApply, SessionContext, Sessions } from "yuke:plugins";
 import type { QuestionAnswer } from "yuke:protocol";
 import { assert, assertEquals, createHost, type Reply, reply, test, waitForSettled } from "yuke:test";
-import { apply, session } from "../src/server.ts";
 import type { LoggedRun } from "../src/run-log.ts";
+import { apply, session } from "../src/server.ts";
 
 const SPAWN = { description: "Read the store", message: "Read the store.", background: true };
 

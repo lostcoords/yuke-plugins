@@ -1,12 +1,12 @@
 // The models of subagents: the saved list, the `model` argument, the choice of a model, and the dialog of the list.
 
 import { readTextFile, writeTextFile } from "yuke:fs";
-import type { Catalog, ServerApply, PluginSession, Sessions } from "yuke:plugins";
+import type { Catalog, PluginSession, ServerApply, Sessions } from "yuke:plugins";
 import type { SessionSettings } from "yuke:protocol";
 import { assert, assertEquals, createFrame, createHost, folder, reply, test, waitForSettled } from "yuke:test";
-import { apply, session } from "../src/server.ts";
 import { openModelDialog } from "../src/model-dialog.ts";
 import { ModelList, type SavedModels } from "../src/models.ts";
+import { apply, session } from "../src/server.ts";
 import { withServices } from "./support.ts";
 
 const OPUS = { thinking: { kind: "adaptive" }, effort: "high" };

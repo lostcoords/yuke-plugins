@@ -604,6 +604,9 @@ test("x stops a subagent that a call of the parent waits for", async () => {
   const result = await Promise.race([call, waitForSettled().then(() => undefined)]);
 
   assertEquals(before, true);
-  assertEquals(state.host.notices.map((notice) => notice.text), []);
+  assertEquals(
+    state.host.notices.map((notice) => notice.text),
+    [],
+  );
   assertEquals(result?.text.includes("A cancel ended the subagent before it finished."), true);
 });
