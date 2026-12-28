@@ -1,6 +1,6 @@
 import { mkdir, readDir, remove, writeTextFile } from "yuke:fs";
 import { ConnectionError } from "yuke:net";
-import type { PluginContext, SessionContext, Sessions } from "yuke:plugins";
+import type { ServerContext, SessionContext, Sessions } from "yuke:plugins";
 import type { SessionState } from "yuke:protocol";
 import { request, serve, sleep } from "./transport.ts";
 
@@ -139,13 +139,13 @@ async function forget(registry: string, runtime: string): Promise<void> {
 /** One process endpoint, with a shared registry and routes to its open sessions. */
 export class Mailbox {
   readonly #runtime = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  readonly #ctx: PluginContext;
+  readonly #ctx: ServerContext;
   readonly #sessions: Sessions;
   readonly #registry: string;
   readonly #open = new Map<string, SessionContext>();
   #stop: (() => Promise<void>) | undefined;
 
-  constructor(ctx: PluginContext) {
+  constructor(ctx: ServerContext) {
     this.#ctx = ctx;
     this.#sessions = ctx.get("sessions");
     this.#registry = `${ctx.dataDir}/peers`;

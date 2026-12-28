@@ -4,7 +4,7 @@
   "description": "Direct messages between open Yuke sessions on the same machine.",
   "extensions": {
     "sh.yuke": {
-      "entry": "src/index.ts"
+      "server": "src/server.ts"
     }
   }
 }

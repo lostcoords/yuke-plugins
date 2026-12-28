@@ -2,8 +2,8 @@ import { FileSystemError, lstat, mkdir, readDir, remove, writeTextFile } from "y
 import { listen } from "yuke:net";
 import type { Sessions } from "yuke:plugins";
 import { assert, assertEquals, assertRejects, createHost, type Reply, reply, type TestSession, test } from "yuke:test";
-import { apply, session } from "../src/index.ts";
 import { type Agent, agentId, type Sender } from "../src/mailbox.ts";
+import { apply, session } from "../src/server.ts";
 import { serve } from "../src/transport.ts";
 
 interface Listing {
@@ -20,12 +20,14 @@ async function opened(replies: readonly Reply[] = []) {
     plugins: [
       {
         name: "mailbox",
-        apply(ctx) {
-          sessions = ctx.get("sessions");
-          dataDir = ctx.dataDir;
-          return apply(ctx);
+        server: {
+          apply(ctx) {
+            sessions = ctx.get("sessions");
+            dataDir = ctx.dataDir;
+            return apply(ctx);
+          },
+          session,
         },
-        session,
       },
     ],
     replies,
@@ -346,25 +348,27 @@ test("a message to a busy session waits for its running tool and reaches the nex
     plugins: [
       {
         name: "mailbox",
-        apply,
-        session(s) {
-          session(s);
-          s.tools.add({
-            name: "hold",
-            description: "Wait for the test.",
-            concurrency: "serial",
-            inputSchema: { type: "object", properties: {} },
-            async execute(_args, context) {
-              entered.resolve();
-              await Promise.race([
-                released.promise,
-                new Promise<void>((resolve) =>
-                  context.signal.addEventListener("abort", () => resolve(), { once: true }),
-                ),
-              ]);
-              return "the tool finished";
-            },
-          });
+        server: {
+          apply,
+          session(s) {
+            session(s);
+            s.tools.add({
+              name: "hold",
+              description: "Wait for the test.",
+              concurrency: "serial",
+              inputSchema: { type: "object", properties: {} },
+              async execute(_args, context) {
+                entered.resolve();
+                await Promise.race([
+                  released.promise,
+                  new Promise<void>((resolve) =>
+                    context.signal.addEventListener("abort", () => resolve(), { once: true }),
+                  ),
+                ]);
+                return "the tool finished";
+              },
+            });
+          },
         },
       },
     ],
