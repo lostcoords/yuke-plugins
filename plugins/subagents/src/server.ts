@@ -1,11 +1,9 @@
-import type { JobReport, PluginContext, SessionContext, SessionHandle, Sessions } from "yuke:plugins";
+import type { JobReport, ServerContext, SessionContext, SessionHandle, Sessions } from "yuke:plugins";
 import type { InputId, SessionId, SessionSettings } from "yuke:protocol";
 import type { ToolContext, ToolExecuteResult } from "yuke:tools";
-import type { Tui } from "yuke:tui";
-import type { ListEntry } from "./list.ts";
-import { ModelList, modelId, resolveModel } from "./models.ts";
+import { ModelList, modelId, resolveModel, type SavedModels } from "./models.ts";
 import { RunLog } from "./run-log.ts";
-import { installUi } from "./ui.ts";
+import type { State, Subagent } from "./state.ts";
 
 const SPAWN_DESCRIPTION = `Start a subagent: a new agent with its own context, the same tools, and the same folder as you. It cannot start subagents.
 
@@ -53,7 +51,7 @@ Your final message stops your background commands, so run each command that you 
 const REPORT_EVENTS = 16;
 
 /** A subagent whose job runs. */
-interface Running extends ListEntry {
+interface Running {
   readonly handle: SessionHandle;
   /** The parent session. */
   readonly parentId: SessionId;
@@ -65,14 +63,14 @@ interface Running extends ListEntry {
 
 let sessions: Sessions;
 
-/** The terminal interface, or `undefined` in `yuke --rpc` and `yuke -p`. */
-let tui: Tui | undefined;
-
 /** The running subagents by their ids, oldest first. A follow-up during a run needs the open session of that run. */
 const runs = new Map<SessionId, Running>();
 
-/** The label of each subagent that this process knows. It stays after a close, because the chat can still show it. */
-const subagents = new Map<SessionId, string | undefined>();
+/**
+ * The subagents of each parent that this process knows, by their ids. An entry stays after a run, because the chat can
+ * still show the subagent.
+ */
+const subagents = new Map<SessionId, Map<SessionId, Subagent>>();
 
 /** The one hold of a parent while any subagent of the parent runs. It keeps the parent open, and it stops the jobs. */
 interface ParentHold {
@@ -85,41 +83,40 @@ interface ParentHold {
 /** The hold of each parent. */
 const parentHolds = new Map<SessionId, ParentHold>();
 
-/** Draw the interface again. */
-let redraw = (): void => {};
-
 /** The list of models that the user chose. */
 let models: ModelList;
 
 /** The runs that a later process must see. */
 let log: RunLog;
 
-export function apply(ctx: PluginContext): undefined {
+export function apply(ctx: ServerContext): undefined {
   sessions = ctx.get("sessions");
   models = new ModelList(ctx.dataDir, ctx.get("catalog"));
   log = new RunLog(ctx.dataDir);
-  tui = ctx.get("tui");
-  if (tui === undefined) return;
-  redraw = installUi(ctx, tui, models, {
-    running: (parent) =>
-      [...runs.entries()]
-        .filter(([, run]) => run.parentId === parent)
-        .map(([id, run]) => ({
-          id,
-          label: run.label,
-          model: run.model,
-          started: run.started,
-          stop: () => run.parentHandle.stopJob(id),
-        })),
-    anyRunning: () => runs.size > 0,
-    subagent: (session) => (subagents.has(session) ? { label: subagents.get(session) } : undefined),
-  });
+  ctx.setRequestHandler("models.read", () => models.read());
+  ctx.setRequestHandler("models.write", (saved) => models.write(saved as SavedModels));
+}
+
+/** Keep `subagent` of the parent `s`, and show the clients the new list. */
+function show(s: SessionContext, subagent: Subagent): void {
+  const known = subagents.get(s.sessionId) ?? new Map<SessionId, Subagent>();
+  subagents.set(s.sessionId, known.set(subagent.id, subagent));
+  if (s.signal.aborted) return;
+  s.setClientState({ kind: "parent", subagents: [...known.values()] } satisfies State);
+}
+
+/** Stop the run of the subagent `id` of the parent `parent`. */
+async function stopRun(parent: SessionId, id: SessionId): Promise<void> {
+  const run = runs.get(id);
+  if (run?.parentId !== parent) throw new Error(`the subagent ${id} does not run`);
+  // The host does not list a job that a call still waits for, so a stop of it would find none.
+  if (run.parentHandle.jobs().some((job) => job.id === id)) await run.parentHandle.stopJob(id);
+  else await stop(run);
 }
 
 export async function session(s: SessionContext): Promise<undefined> {
   if (s.parent !== undefined) {
-    // The chat can open a subagent of an earlier process, which has no label here.
-    if (!subagents.has(s.sessionId)) subagents.set(s.sessionId, undefined);
+    s.setClientState({ kind: "subagent" } satisfies State);
     s.addHook("prompt.build", (event) => ({ sections: { ...event.sections, subagent: SUBAGENT_PROMPT } }));
     return;
   }
@@ -129,6 +126,7 @@ export async function session(s: SessionContext): Promise<undefined> {
     .catch((error: unknown) => s.notify("error", `the subagent models did not load: ${String(error)}`));
   await tellInterrupted(s);
   tellModels(s);
+  s.setRequestHandler("stop", (id) => stopRun(s.sessionId, id as SessionId));
 
   s.tools.add({
     name: "spawn_subagent",
@@ -175,7 +173,7 @@ export async function session(s: SessionContext): Promise<undefined> {
       const active = runs.get(args.id);
       if (active === undefined) {
         // A subagent of an earlier process has no label here, so its message names it.
-        const label = subagents.get(args.id) ?? args.message;
+        const label = subagents.get(s.sessionId)?.get(args.id)?.label ?? args.message;
         return run(s, context, args.id, label, args.message, args.background, row.model.model);
       }
       active.inputs.push(await active.handle.sendMessage({ content: [{ kind: "userText", text: args.message }] }));
@@ -269,7 +267,7 @@ async function run(
   background: boolean,
   model: string,
 ): Promise<ToolExecuteResult> {
-  subagents.set(id, label);
+  show(s, { id, label, model });
   const job = { id, label, background };
   const outcome = await context.jobs.run(job, (signal) => work(s, id, label, model, message, signal));
   if (outcome.kind === "background") {
@@ -347,13 +345,10 @@ async function work(
       parentId: s.sessionId,
       parentHandle: parent,
       inputs: [await handle.sendMessage({ content: [{ kind: "userText", text: message }] })],
-      label,
-      model,
-      started: tui?.now() ?? 0,
     };
     runs.set(id, active);
     await log.add(s.sessionId, { id, label });
-    redraw();
+    show(s, { id, label, model, startedAt: Date.now() });
     // A stop can come during the waits above, and an abort event does not fire again.
     if (signal.aborted) void stop(active);
     else signal.addEventListener("abort", () => void stop(active));
@@ -365,7 +360,7 @@ async function work(
     return { ...report, text: `${report.text}\n\nThe end of the subagent stopped its jobs: ${left.join(", ")}.` };
   } finally {
     runs.delete(id);
-    redraw();
+    show(s, { id, label, model });
     releaseParent(s.sessionId, hold);
     ended.abort();
     // A close stops the background commands of the subagent. A later message opens the session again.

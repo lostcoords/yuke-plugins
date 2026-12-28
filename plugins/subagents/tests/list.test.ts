@@ -254,16 +254,20 @@ async function shown(replies: readonly Reply[], height = 12) {
       { folder: `${import.meta.dirname}/..` },
       {
         name: "probe",
-        uses: ["chat"],
-        apply: (ctx) => {
-          probed.chat = ctx.get("chat");
-          probed.sessions = ctx.get("sessions");
-          return undefined;
+        server: {
+          session: (s) => {
+            // The parent opens first.
+            probed.session ??= s;
+            return undefined;
+          },
         },
-        session: (s) => {
-          // The parent opens first.
-          probed.session ??= s;
-          return undefined;
+        tui: {
+          uses: ["chat"],
+          apply: (ctx) => {
+            probed.chat = ctx.get("chat");
+            probed.sessions = ctx.get("sessions");
+            return undefined;
+          },
         },
       },
     ],
@@ -584,4 +588,22 @@ test("a subagent stays read-only after the end of its run closes its session", a
 
   assertEquals(closed, "closed");
   assert(state.frame.rows().includes("Subagent: Read the store · esc back"));
+});
+
+test("x stops a subagent that a call of the parent waits for", async () => {
+  const state = await shown([reply.stall("One")]);
+  using _frame = state.frame;
+  await using _host = state.host;
+  const call = state.parent.call("spawn_subagent", { ...SPAWN, background: false });
+  await waitForSettled();
+  const before = squeezed(state.frame).some((row) => row.includes("Read the store"));
+
+  state.frame.key("down");
+  state.frame.key("x");
+  await waitForSettled();
+  const result = await Promise.race([call, waitForSettled().then(() => undefined)]);
+
+  assertEquals(before, true);
+  assertEquals(state.host.notices.map((notice) => notice.text), []);
+  assertEquals(result?.text.includes("A cancel ended the subagent before it finished."), true);
 });

@@ -1,10 +1,8 @@
 import { type ChatService, type ChatView, composerRows } from "yuke:chat";
-import type { PluginContext } from "yuke:plugins";
+import type { TuiContext } from "yuke:plugins";
 import type { SessionId } from "yuke:protocol";
-import { type CanvasStyle, strokeOf, type Tui } from "yuke:tui";
+import { type CanvasStyle, strokeOf } from "yuke:tui";
 import { type ListEntry, listRows, SHOWN } from "./list.ts";
-import { openModelDialog } from "./model-dialog.ts";
-import type { ModelList } from "./models.ts";
 
 /** A subagent in the list. A subagent that ended has no `stop`. */
 interface Listed extends ListEntry {
@@ -17,10 +15,15 @@ interface Listed extends ListEntry {
 export interface UiSource {
   /** The running subagents of `parent`, oldest first. */
   readonly running: (parent: SessionId) => readonly Listed[];
-  /** The child session `session` when it is a subagent, with its label when this process knows it. */
-  readonly subagent: (session: SessionId) => { readonly label: string | undefined } | undefined;
+  /** The session `session` when it is a subagent, with its label when its parent `parent` knows it. */
+  readonly subagent: (
+    session: SessionId,
+    parent: SessionId | undefined,
+  ) => { readonly label: string | undefined } | undefined;
   /** Whether any subagent runs. */
   readonly anyRunning: () => boolean;
+  /** Open the dialog of the models. */
+  readonly openModels: () => Promise<void>;
 }
 
 const HINT = "↑↓ move · enter show · x stop · esc close";
@@ -36,7 +39,8 @@ const MARK_CELLS = 2;
  * cursor on it, also while a subagent shows, and the list keeps the row of the cursor after it closes. Return the
  * function that draws them again.
  */
-export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, source: UiSource): () => void {
+export function installUi(ctx: TuiContext, source: UiSource): () => void {
+  const tui = ctx.tui;
   const chat: ChatService = ctx.get("chat");
 
   // The row of the cursor, by id, and its index for when that row goes. It stays after the list closes.
@@ -53,7 +57,7 @@ export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, sourc
     const running: readonly Listed[] = source.running(view.rootId);
     const shown = view.sessionId;
     if (shown === undefined || shown === view.rootId || running.some((run) => run.id === shown)) return running;
-    const subagent = source.subagent(shown);
+    const subagent = source.subagent(shown, view.rootId);
     if (subagent === undefined) return running;
     const rows = [...running];
     // The row goes last, but within the rows that show.
@@ -124,7 +128,7 @@ export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, sourc
   });
 
   chat.addChildLabel((session) => {
-    const subagent = source.subagent(session);
+    const subagent = source.subagent(session, current?.rootId);
     if (subagent === undefined) return undefined;
     return subagent.label === undefined ? "Subagent" : `Subagent: ${subagent.label}`;
   });
@@ -133,7 +137,7 @@ export function installUi(ctx: PluginContext, tui: Tui, models: ModelList, sourc
     name: "models",
     slash: "subagents:models",
     description: "Choose the models of subagents",
-    run: () => openModelDialog(tui, models, (text) => ctx.notify("error", text)),
+    run: () => source.openModels(),
   });
 
   // The list belongs to the root, so it stays while a subagent shows.

@@ -1,10 +1,10 @@
 // The tools of the plugin on a test host: reports, follow-ups, stops, moves, questions, and the prompt of a subagent.
 
 import { FileSystemError, mkdir, readTextFile, writeTextFile } from "yuke:fs";
-import type { PluginApply, PluginSession, SessionContext, Sessions } from "yuke:plugins";
+import type { ServerApply, PluginSession, SessionContext, Sessions } from "yuke:plugins";
 import type { QuestionAnswer } from "yuke:protocol";
 import { assert, assertEquals, createHost, type Reply, reply, test, waitForSettled } from "yuke:test";
-import { apply, session } from "../src/index.ts";
+import { apply, session } from "../src/server.ts";
 import type { LoggedRun } from "../src/run-log.ts";
 
 const SPAWN = { description: "Read the store", message: "Read the store.", background: true };
@@ -33,7 +33,7 @@ async function opened(replies: readonly Reply[], options: Options = {}) {
   let dataDirectory = "";
   // The signal of each job that the tool `watch` starts.
   const watches: AbortSignal[] = [];
-  const pluginApply: PluginApply = (ctx) => {
+  const pluginApply: ServerApply = (ctx) => {
     dataDirectory = ctx.dataDir;
     const real = ctx.get("sessions");
     sessions = real;
@@ -104,7 +104,7 @@ async function opened(replies: readonly Reply[], options: Options = {}) {
     return session(Object.create(s, overrides));
   };
   const host = await createHost({
-    plugins: [{ name: "subagents", apply: pluginApply, session: pluginSession }],
+    plugins: [{ name: "subagents", server: { apply: pluginApply, session: pluginSession } }],
     replies,
     ...(options.onQuestion === undefined ? {} : { onQuestion: options.onQuestion }),
   });

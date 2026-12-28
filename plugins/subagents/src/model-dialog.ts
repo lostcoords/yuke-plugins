@@ -1,13 +1,21 @@
+import type { ProviderInfo } from "yuke:protocol";
 import { type Canvas, strokeOf, type Tui, type View } from "yuke:tui";
-import { type ModelEntry, type ModelList, modelId, resolveModel, type SavedModels } from "./models.ts";
+import { type ModelEntry, modelId, resolveModel, type SavedModels } from "./models.ts";
 
 /** The row of the session model: it is first, and no key removes it. */
 const SESSION = "Session model";
 
 const CHANGED = "The agent reads the new list with the next message.";
 
+/** The saved list and the ready providers, wherever they are. */
+export interface ModelSource {
+  readonly read: () => Promise<SavedModels>;
+  readonly write: (saved: SavedModels) => Promise<void>;
+  readonly providers: () => Promise<readonly ProviderInfo[]>;
+}
+
 /** Open the dialog of the model list. */
-export async function openModelDialog(tui: Tui, list: ModelList, fail: (text: string) => void): Promise<void> {
+export async function openModelDialog(tui: Tui, list: ModelSource, fail: (text: string) => void): Promise<void> {
   let saved: SavedModels = await list.read();
   let providers = await list.providers();
   let cursor = 0;

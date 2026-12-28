@@ -1,10 +1,10 @@
 // The models of subagents: the saved list, the `model` argument, the choice of a model, and the dialog of the list.
 
 import { readTextFile, writeTextFile } from "yuke:fs";
-import type { Catalog, PluginApply, PluginSession, Sessions } from "yuke:plugins";
+import type { Catalog, ServerApply, PluginSession, Sessions } from "yuke:plugins";
 import type { SessionSettings } from "yuke:protocol";
 import { assert, assertEquals, createFrame, createHost, folder, reply, test, waitForSettled } from "yuke:test";
-import { apply, session } from "../src/index.ts";
+import { apply, session } from "../src/server.ts";
 import { openModelDialog } from "../src/model-dialog.ts";
 import { ModelList, type SavedModels } from "../src/models.ts";
 import { withServices } from "./support.ts";
@@ -41,7 +41,7 @@ async function opened(file?: string, answers = 0) {
   const tools = new Map<string, { readonly inputSchema: { readonly properties: Record<string, unknown> } }>();
   const notices: string[] = [];
   let parentSettings: SessionSettings | undefined;
-  const pluginApply: PluginApply = (ctx) => {
+  const pluginApply: ServerApply = (ctx) => {
     const real = ctx.get("sessions");
     const sessions: Sessions = {
       ...real,
@@ -69,7 +69,7 @@ async function opened(file?: string, answers = 0) {
     );
   };
   const host = await createHost({
-    plugins: [{ name: "subagents", apply: pluginApply, session: pluginSession }],
+    plugins: [{ name: "subagents", server: { apply: pluginApply, session: pluginSession } }],
     replies: Array.from({ length: answers }, () => reply.text("Done.")),
   });
   const parent = await host.openSession();
