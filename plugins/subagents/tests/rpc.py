@@ -78,6 +78,8 @@ class Model:
                 if 'stall' in reply:
                     model.release.wait(WAIT)
                     return
+                if 'after' in reply:
+                    assert reply['after'].wait(WAIT)
                 args = reply['args']() if callable(reply.get('args')) else reply.get('args')
                 block = (
                     {'type': 'tool_use', 'id': f'call-{len(model.requests)}', 'name': reply['tool'], 'input': {}}
@@ -325,6 +327,34 @@ def stop_flow(client, model, cwd):
     client.call('session/close', {'sessionId': parent})
 
 
+def reload_flow(client, model, cwd):
+    """A reload during a run waits for the run, for its report, and for the turn that reads the report."""
+    parent = new_parent(client, cwd)
+    answer = threading.Event()
+    model.parent.extend([call('spawn_subagent', SPAWN), text('Started.'), text('Noted.')])
+    model.child.append({**text('Two tables.'), 'after': answer})
+    send(client, parent, 'Read the store.')
+    client.until('a running job', job(parent, 'running'))
+    client.until('the parent idle', idle(parent))
+    client.seen.clear()
+
+    threading.Timer(0.3, answer.set).start()
+    client.call('profile/reload', {})
+
+    order = [
+        next((at for at, message in enumerate(client.seen) if test(message)), None)
+        for test in [
+            lambda message: 'The reload waits' in json.dumps(message),
+            report(parent),
+            idle(parent),
+            lambda message: message.get('method') == 'profile/reloaded',
+        ]
+    ]
+    assert None not in order and order == sorted(order), (order, client.seen)
+    assert not any('interrupted' in json.dumps(message) for message in client.seen), client.seen
+    client.call('session/close', {'sessionId': parent})
+
+
 def restart_flow(env, work, model):
     """A kill of yuke during a run: the next process tells the user at the load, and the model with the next input."""
     first = Client(env, work)
@@ -434,7 +464,7 @@ def main():
             client.call('initialize', {'protocolVersion': 1, 'clientInfo': {'name': 'rpc.py', 'version': '0'}})
             loaded = {plugin.get('name'): plugin['load']['kind'] == 'loaded' for plugin in client.call('plugin/list', {})['plugins']}
             assert loaded == {'subagents': True, 'asker': True}, loaded
-            for flow in [background_flow, foreground_flow, question_flow, stop_flow]:
+            for flow in [background_flow, foreground_flow, question_flow, reload_flow, stop_flow]:
                 flow(client, model, work)
                 assert not model.errors, model.errors
                 print(f'ok {flow.__name__}')
