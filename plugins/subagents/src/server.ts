@@ -1,7 +1,7 @@
 import type { JobReport, ServerContext, SessionContext, SessionHandle, Sessions } from "yuke:plugins";
 import type { InputId, SessionId, SessionSettings } from "yuke:protocol";
 import type { ToolContext, ToolExecuteResult } from "yuke:tools";
-import { ModelList, modelId, resolveModel, type SavedModels } from "./models.ts";
+import { ModelList, modelId, resolveModel } from "./models.ts";
 import { RunLog } from "./run-log.ts";
 import type { State, Subagent } from "./state.ts";
 
@@ -94,15 +94,20 @@ export function apply(ctx: ServerContext): undefined {
   models = new ModelList(ctx.dataDir, ctx.get("catalog"));
   log = new RunLog(ctx.dataDir);
   ctx.setRequestHandler("models.read", () => models.read());
-  ctx.setRequestHandler("models.write", (saved) => models.write(saved as SavedModels));
+  ctx.setRequestHandler("models.write", (saved) => models.write(saved));
 }
 
 /** Keep `subagent` of the parent `s`, and show the clients the new list. */
 function show(s: SessionContext, subagent: Subagent): void {
   const known = subagents.get(s.sessionId) ?? new Map<SessionId, Subagent>();
   subagents.set(s.sessionId, known.set(subagent.id, subagent));
-  if (s.signal.aborted) return;
-  s.setClientState({ kind: "parent", subagents: [...known.values()] } satisfies State);
+  if (!s.signal.aborted) publish(s);
+}
+
+/** Show the clients the subagents of the parent `s` that this process knows. */
+function publish(s: SessionContext): void {
+  const known = subagents.get(s.sessionId);
+  if (known !== undefined) s.setClientState({ kind: "parent", subagents: [...known.values()] } satisfies State);
 }
 
 /** Stop the run of the subagent `id` of the parent `parent`. */
@@ -120,6 +125,8 @@ export async function session(s: SessionContext): Promise<undefined> {
     s.addHook("prompt.build", (event) => ({ sections: { ...event.sections, subagent: SUBAGENT_PROMPT } }));
     return;
   }
+  // A parent that closed and opens again still has its earlier subagents.
+  publish(s);
   // The tool text never changes, so the prompt cache holds. The model reads the list in a notification.
   await models
     .read()

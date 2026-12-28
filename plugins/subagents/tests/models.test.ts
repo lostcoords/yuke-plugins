@@ -3,7 +3,17 @@
 import { readTextFile, writeTextFile } from "yuke:fs";
 import type { Catalog, PluginSession, ServerApply, Sessions } from "yuke:plugins";
 import type { SessionSettings } from "yuke:protocol";
-import { assert, assertEquals, createFrame, createHost, folder, reply, test, waitForSettled } from "yuke:test";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  createFrame,
+  createHost,
+  folder,
+  reply,
+  test,
+  waitForSettled,
+} from "yuke:test";
 import { openModelDialog } from "../src/model-dialog.ts";
 import { ModelList, type SavedModels } from "../src/models.ts";
 import { apply, session } from "../src/server.ts";
@@ -301,4 +311,39 @@ test("d does nothing on the session row", async () => {
   await waitForSettled();
 
   assertEquals((await state.stored()).models, [OPUS_ENTRY]);
+});
+
+test("the models command of the plugin saves a picked model through its server part", async () => {
+  using frame = createFrame({ width: 70, height: 16 });
+  const dataDir = folder();
+  await using _host = await createHost({
+    frame,
+    plugins: [{ bundled: "chat" }, { folder: `${import.meta.dirname}/..`, dataDir }],
+  });
+  frame.start();
+
+  assertEquals(frame.surface("test").tui.commands.run("subagents:models"), true);
+  await waitForSettled();
+  frame.key("a");
+  await waitForSettled();
+  frame.paste("test/chat");
+  frame.key("enter");
+  await waitForSettled();
+  frame.key("enter");
+  await waitForSettled();
+
+  assertEquals(JSON.parse(await readTextFile("settings.json", { folder: dataDir })), {
+    models: [{ model: "test/chat", reasoning: "default" }],
+  });
+});
+
+test("a write of a value that is no model list fails and keeps the file", async () => {
+  const dataDir = folder();
+  const list = new ModelList(dataDir, CATALOG);
+  await list.write({ models: [OPUS_ENTRY] });
+
+  const error = await assertRejects(() => list.write({ models: "bad" }));
+
+  assert(String(error).includes("settings.json needs"), String(error));
+  assertEquals(await list.read(), { models: [OPUS_ENTRY] });
 });

@@ -61,9 +61,12 @@ export class ModelList {
     return parseSaved(text, `${this.#folder}/settings.json`);
   }
 
-  async write(saved: SavedModels): Promise<void> {
+  /** Save `saved`, which a client can send. A value that `read` refuses throws, and the file stays. */
+  async write(saved: unknown): Promise<void> {
+    const text = `${JSON.stringify(saved, null, 2)}\n`;
+    parseSaved(text, `${this.#folder}/settings.json`);
     // An atomic write leaves the old file or the new one, so a kill cannot damage the list.
-    await writeTextFile("settings.json", `${JSON.stringify(saved, null, 2)}\n`, { folder: this.#folder, atomic: true });
+    await writeTextFile("settings.json", text, { folder: this.#folder, atomic: true });
   }
 
   /** The providers that are ready. */

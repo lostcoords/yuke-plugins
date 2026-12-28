@@ -610,3 +610,17 @@ test("x stops a subagent that a call of the parent waits for", async () => {
   );
   assertEquals(result?.text.includes("A cancel ended the subagent before it finished."), true);
 });
+
+test("a subagent that ended keeps its label after its parent closes and opens again", async () => {
+  const state = await shown([reply.text("Two tables."), reply.text("Thanks.")]);
+  using _frame = state.frame;
+  await using _host = state.host;
+  await spawn(state, "Read the store");
+  const [child] = await state.children();
+
+  await state.sessions.closeForAll(state.parent.id);
+  await state.chat.show(state.parent.id);
+  await state.chat.show(child as string);
+
+  assert(state.frame.rows().includes("Subagent: Read the store · esc back"), state.frame.rows().join("\n"));
+});
