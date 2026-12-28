@@ -114,9 +114,8 @@ function publish(s: SessionContext): void {
 async function stopRun(parent: SessionId, id: SessionId): Promise<void> {
   const run = runs.get(id);
   if (run?.parentId !== parent) throw new Error(`the subagent ${id} does not run`);
-  // The host does not list a job that a call still waits for, so a stop of it would find none.
-  if (run.parentHandle.jobs().some((job) => job.id === id)) await run.parentHandle.stopJob(id);
-  else await stop(run);
+  // The host finds no job while a call still waits for it, or when it just ended.
+  await run.parentHandle.stopJob(id).catch(() => stop(run));
 }
 
 export async function session(s: SessionContext): Promise<undefined> {
@@ -338,10 +337,10 @@ async function work(
         void s.ask({ questions: update.request.questions }, { signal: ended.signal }).then((answers) => {
           // The end of the job closes the question and the handle.
           if (handle.signal.aborted) return undefined;
-          return handle.respond(
-            update.interactionId,
-            answers === undefined ? { kind: "cancelled" } : { kind: "questions", answers },
-          );
+          const response =
+            answers === undefined ? { kind: "cancelled" as const } : { kind: "questions" as const, answers };
+          // Another client can answer the subagent first, and its answer counts.
+          return handle.respond(update.interactionId, response).catch(() => undefined);
         });
       },
     });
