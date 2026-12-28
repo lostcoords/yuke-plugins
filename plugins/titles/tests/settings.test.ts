@@ -1,6 +1,6 @@
 import { readTextFile, writeTextFile } from "yuke:fs";
 import type { Catalog } from "yuke:plugins";
-import { assert, assertEquals, createFrame, createHost, folder, test, waitForSettled } from "yuke:test";
+import { assert, assertEquals, assertRejects, createFrame, createHost, folder, test, waitForSettled } from "yuke:test";
 import { openModelDialog } from "../src/model-dialog.ts";
 import { ModelList, type SavedModels } from "../src/models.ts";
 
@@ -92,4 +92,14 @@ test("adding a model without a ready provider explains how to finish setup", asy
 
   assertEquals(failures, ["No title models are available. Configure a provider in Yuke first."]);
   assert(frame.rows().some((row) => row.includes("No title models yet")));
+});
+
+test("a write of a value that is no model list fails and keeps the file", async () => {
+  const list = new ModelList(folder(), { list: async () => ({ providers: [] }) });
+  await list.write({ models: [CHAT] });
+
+  const error = await assertRejects(() => list.write(null));
+
+  assert(String(error).includes("settings.json needs"), String(error));
+  assertEquals(await list.read(), { models: [CHAT] });
 });

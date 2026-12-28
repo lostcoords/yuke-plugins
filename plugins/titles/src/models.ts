@@ -66,9 +66,11 @@ export class ModelList {
     return parseSaved(text, `${this.#folder}/settings.json`);
   }
 
-  /** Write the saved models to the settings directory. */
-  async write(saved: SavedModels): Promise<void> {
-    await writeTextFile("settings.json", `${JSON.stringify(saved, null, 2)}\n`, { folder: this.#folder });
+  /** Save `saved`, which a client can send. A value that `read` refuses throws, and the file stays. */
+  async write(saved: unknown): Promise<void> {
+    const text = `${JSON.stringify(saved, null, 2)}\n`;
+    parseSaved(text, `${this.#folder}/settings.json`);
+    await writeTextFile("settings.json", text, { folder: this.#folder });
   }
 
   /** Return the providers that are ready for use. */
