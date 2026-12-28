@@ -1,5 +1,5 @@
 import { generateText } from "yuke:ai";
-import type { Frozen, PluginContext, Sessions } from "yuke:plugins";
+import type { Frozen, ServerContext, Sessions } from "yuke:plugins";
 import type { Input, InputId, SessionId } from "yuke:protocol";
 
 import { ModelList, modelId, resolveModel } from "./models.ts";
@@ -51,13 +51,13 @@ async function firstMessage(
 export class Titles {
   readonly models: ModelList;
 
-  readonly #ctx: PluginContext;
+  readonly #ctx: ServerContext;
   readonly #sessions: Sessions;
   readonly #seen = new Map<SessionId, string>();
   readonly #running = new Map<SessionId, { readonly controller: AbortController; readonly task: Promise<void> }>();
   readonly #remove: (() => void)[];
 
-  constructor(ctx: PluginContext) {
+  constructor(ctx: ServerContext) {
     this.#ctx = ctx;
     this.#sessions = ctx.get("sessions");
     this.models = new ModelList(ctx.dataDir, ctx.get("catalog"));
@@ -80,7 +80,7 @@ export class Titles {
     ];
   }
 
-  /** Regenerate the focused session's title from its first user message. */
+  /** Regenerate the title of the session `id` from its first user message. */
   async regenerate(id: SessionId): Promise<void> {
     const text = (await firstMessage(this.#sessions, id))?.text ?? this.#seen.get(id);
 

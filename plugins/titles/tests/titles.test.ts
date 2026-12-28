@@ -24,11 +24,13 @@ function mainRoundGate() {
   let gate = Promise.withResolvers<void>();
   const plugin: PluginUnderTest = {
     name: "gate",
-    session(session) {
-      session.addHook("round.before", async () => {
-        await gate.promise;
-        return undefined;
-      });
+    server: {
+      session(session) {
+        session.addHook("round.before", async () => {
+          await gate.promise;
+          return undefined;
+        });
+      },
     },
   };
   return {
@@ -55,16 +57,22 @@ async function opened(replies: readonly Reply[], models = [PRIMARY], frame?: Ret
       gate.plugin,
       {
         name: "probe",
-        uses: ["chat"],
-        apply(ctx) {
-          sessions = ctx.get("sessions");
-          chat = ctx.get("chat");
+        server: {
+          apply(ctx) {
+            sessions = ctx.get("sessions");
+          },
+        },
+        tui: {
+          uses: ["chat"],
+          apply(ctx) {
+            chat = ctx.get("chat");
+          },
         },
       },
     ],
     replies,
   });
-  assert(sessions !== undefined && chat !== undefined);
+  assert(sessions !== undefined);
   const session = await host.openSession();
   const service = sessions;
   return {
@@ -234,7 +242,7 @@ test("notifications do not name sessions and regeneration uses the first display
     state.release();
     await handle.waitForIdle();
 
-    await state.chat.show(state.session.id);
+    await state.chat?.show(state.session.id);
     assertEquals(tui.commands.run("titles:regenerate"), true);
     await waitForSettled();
     assertEquals(await state.title(), "Second title");
@@ -257,22 +265,24 @@ test("a manual rename made during generation takes precedence over the generated
     plugins: [
       {
         name: "titles",
-        async apply(ctx) {
-          const real = ctx.get("sessions");
-          sessions = real;
-          await writeTextFile(`${ctx.dataDir}/settings.json`, JSON.stringify({ models: [PRIMARY] }));
-          let reads = 0;
-          // The second read is the one that follows the title request. A rename lands before it.
-          const watched: Sessions = {
-            ...real,
-            get: async (id) => {
-              reads++;
-              if (reads === 2) await real.rename(id, "My manual title");
-              return real.get(id);
-            },
-          };
-          titles = new Titles(withServices(ctx, { sessions: watched }));
-          return () => titles?.close();
+        server: {
+          async apply(ctx) {
+            const real = ctx.get("sessions");
+            sessions = real;
+            await writeTextFile(`${ctx.dataDir}/settings.json`, JSON.stringify({ models: [PRIMARY] }));
+            let reads = 0;
+            // The second read is the one that follows the title request. A rename lands before it.
+            const watched: Sessions = {
+              ...real,
+              get: async (id) => {
+                reads++;
+                if (reads === 2) await real.rename(id, "My manual title");
+                return real.get(id);
+              },
+            };
+            titles = new Titles(withServices(ctx, { sessions: watched }));
+            return () => titles?.close();
+          },
         },
       },
       gate.plugin,

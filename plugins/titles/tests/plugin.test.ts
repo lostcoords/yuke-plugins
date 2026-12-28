@@ -16,10 +16,12 @@ test("the settings command saves a picked model and regenerate renames the focus
       { folder: `${import.meta.dirname}/..`, dataDir },
       {
         name: "probe",
-        uses: ["chat"],
-        apply(ctx) {
-          chat = ctx.get("chat");
-          sessions = ctx.get("sessions");
+        tui: {
+          uses: ["chat"],
+          apply(ctx) {
+            chat = ctx.get("chat");
+            sessions = ctx.get("sessions");
+          },
         },
       },
     ],

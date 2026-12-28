@@ -4,8 +4,13 @@
   "description": "Short session titles from the first message, with a model picker and ordered fallbacks.",
   "extensions": {
     "sh.yuke": {
-      "entry": "src/index.ts",
-      "uses": ["chat"]
+      "server": "src/server.ts",
+      "tui": {
+        "entry": "src/tui.ts",
+        "uses": [
+          "chat"
+        ]
+      }
     }
   }
 }

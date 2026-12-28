@@ -1,13 +1,20 @@
 import type { ProviderInfo } from "yuke:protocol";
 import { type Canvas, strokeOf, type Tui, type View } from "yuke:tui";
 
-import { type ModelEntry, type ModelList, modelId, resolveModel, type SavedModels } from "./models.ts";
+import { type ModelEntry, modelId, resolveModel, type SavedModels } from "./models.ts";
 
 const NOTICE = "Changes apply to the next title request.";
 const EMPTY = "No title models yet. Press a to add one.";
 
+/** The saved models and the ready providers, wherever they are. */
+export interface ModelSource {
+  readonly read: () => Promise<SavedModels>;
+  readonly write: (saved: SavedModels) => Promise<void>;
+  readonly providers: () => Promise<readonly ProviderInfo[]>;
+}
+
 /** Open the title model settings dialog. */
-export async function openModelDialog(tui: Tui, list: ModelList, fail: (text: string) => void): Promise<void> {
+export async function openModelDialog(tui: Tui, list: ModelSource, fail: (text: string) => void): Promise<void> {
   let saved: SavedModels;
   let providers: readonly ProviderInfo[];
 
