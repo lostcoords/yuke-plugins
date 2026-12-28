@@ -1,9 +1,8 @@
 import { assert, assertEquals, assertRejects, createHost, reply, test, waitForSettled } from "yuke:test";
-import { session as setup } from "../src/index.ts";
-import { latestRound } from "../src/requests.ts";
+import { latestRound, session } from "../src/server.ts";
 import { SPINNER_FRAME, scenario, waitForRequests } from "./support.ts";
 
-const plugin = { name: "btw", session: setup };
+const plugin = { name: "btw", server: { session } };
 
 /** Ask beside the latest round of a session, as the panel does. */
 function ask(sessionId: string, question: string, signal: AbortSignal) {
@@ -132,17 +131,19 @@ test("the latest round supplies the cache prefix and no side tool call is execut
       plugin,
       {
         name: "marker",
-        session: (s) => {
-          s.tools.add({
-            name: "mark",
-            description: "Mark a real tool run.",
-            concurrency: "serial",
-            inputSchema: { type: "object", properties: {} },
-            execute: () => {
-              calls++;
-              return "marked";
-            },
-          });
+        server: {
+          session: (s) => {
+            s.tools.add({
+              name: "mark",
+              description: "Mark a real tool run.",
+              concurrency: "serial",
+              inputSchema: { type: "object", properties: {} },
+              execute: () => {
+                calls++;
+                return "marked";
+              },
+            });
+          },
         },
       },
     ],
@@ -211,10 +212,12 @@ test("a compaction before the latest round becomes the side request's cached con
     plugins: [
       {
         name: "compact",
-        session: (s) => {
-          s.addHook("round.before", () => ({
-            replace: { head: [{ kind: "userText", text: "compacted history" }], keep: 1 },
-          }));
+        server: {
+          session: (s) => {
+            s.addHook("round.before", () => ({
+              replace: { head: [{ kind: "userText", text: "compacted history" }], keep: 1 },
+            }));
+          },
         },
       },
       plugin,

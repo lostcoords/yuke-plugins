@@ -4,8 +4,13 @@
   "description": "Parallel, cache-preserving side questions for Yuke.",
   "extensions": {
     "sh.yuke": {
-      "entry": "src/index.ts",
-      "uses": ["chat"]
+      "server": "src/server.ts",
+      "tui": {
+        "entry": "src/tui.ts",
+        "uses": [
+          "chat"
+        ]
+      }
     }
   }
 }

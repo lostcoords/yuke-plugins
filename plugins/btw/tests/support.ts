@@ -42,10 +42,12 @@ export function scenario(name: string, options: ScenarioOptions, body: (scenario
         { bundled: "chat" },
         {
           name: "probe",
-          uses: ["chat"],
-          apply: (ctx) => {
-            chat = ctx.get("chat");
-            return undefined;
+          tui: {
+            uses: ["chat"],
+            apply: (ctx) => {
+              chat = ctx.get("chat");
+              return undefined;
+            },
           },
         },
         { folder: `${import.meta.dirname}/..`, dataDir },

@@ -10,6 +10,15 @@ export interface HistoryEntry {
   answer: string;
 }
 
+/** The fields that find one saved answer. */
+export type HistoryKey = Pick<HistoryEntry, "sessionId" | "id">;
+
+/** Saved answers, the newest first, and a warning for each file that does not read. */
+export interface HistoryList {
+  readonly entries: readonly HistoryEntry[];
+  readonly warnings: readonly string[];
+}
+
 /** The files of a folder, or none when the folder does not exist yet. */
 async function readFolder(folder: string): Promise<DirEntry[]> {
   try {
@@ -57,7 +66,7 @@ export class History {
     return saved;
   }
 
-  async list(sessionId?: string): Promise<{ entries: HistoryEntry[]; warnings: string[] }> {
+  async list(sessionId?: string): Promise<HistoryList> {
     const entries: HistoryEntry[] = [];
     const warnings: string[] = [];
     const root = `${this.dataDir}/history`;
@@ -87,7 +96,7 @@ export class History {
     return { entries, warnings };
   }
 
-  async remove(saved: HistoryEntry): Promise<void> {
+  async remove(saved: HistoryKey): Promise<void> {
     await remove(`history/${saved.sessionId}/${saved.id}.json`, { folder: this.dataDir, force: true });
   }
 }

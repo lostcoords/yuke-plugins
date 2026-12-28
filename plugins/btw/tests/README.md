@@ -8,7 +8,7 @@ yuke test plugins/btw/tests
 
 These use the exported `yuke:test` helpers: `createHost` for controlled model replies and
 `createFrame` for the native UI grid, keymap, layout, styles, focus, keyboard, and mouse.
-The manifest-loading test also loads the real `plugin.json` and its `src/index.ts` entry.
+The manifest-loading test also loads the real `plugin.json` and its `src/server.ts` and `src/tui.ts` entries.
 
 Coverage includes parallel requests, exact cache-prefix preservation, cancellation,
 session cleanup, independent questions, private history, search/deletion, Markdown,

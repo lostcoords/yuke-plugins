@@ -1,17 +1,25 @@
-import type { PluginContext } from "yuke:plugins";
-import { Picker, type Tui } from "yuke:tui";
+import type { TuiContext } from "yuke:plugins";
+import type { SessionId } from "yuke:protocol";
+import { Picker } from "yuke:tui";
 
-import type { History, HistoryEntry } from "./history.ts";
+import type { HistoryEntry, HistoryList } from "./history.ts";
+
+/** The saved answers of the server part. */
+export interface HistorySource {
+  /** The answers of `sessionId`, or of every session without one. */
+  readonly list: (sessionId: SessionId | undefined) => Promise<HistoryList>;
+  readonly remove: (entry: HistoryEntry) => Promise<void>;
+}
 
 export function browseHistory(
-  ctx: PluginContext,
-  tui: Tui,
-  history: History,
-  sessionId: string | undefined,
+  ctx: TuiContext,
+  history: HistorySource,
+  sessionId: SessionId | undefined,
   openEntry: (entry: HistoryEntry) => void,
 ): void {
+  const tui = ctx.tui;
   let allSessions = sessionId === undefined;
-  let entries: HistoryEntry[] | undefined;
+  let entries: readonly HistoryEntry[] | undefined;
   let loadVersion = 0;
 
   const picker = new Picker<HistoryEntry>({

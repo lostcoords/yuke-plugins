@@ -1,5 +1,5 @@
-import type { TextAnswer } from "yuke:ai";
-import type { PluginContext } from "yuke:plugins";
+import type { TuiContext } from "yuke:plugins";
+import type { SessionId } from "yuke:protocol";
 import {
   Markdown,
   SPINNER_INTERVAL,
@@ -8,15 +8,16 @@ import {
   TextEditor,
   type TextRow,
   TextView,
-  type Tui,
   type View,
   wrap,
 } from "yuke:tui";
 
-import type { History, HistoryEntry } from "./history.ts";
-import { browseHistory } from "./history-ui.ts";
-import { latestRound, NO_ROUND, type Round } from "./requests.ts";
+import type { HistoryEntry } from "./history.ts";
+import { browseHistory, type HistorySource } from "./history-ui.ts";
+import type { State } from "./state.ts";
 import { panelRect, panelView } from "./style.ts";
+
+const NO_ROUND = "Send a message in the main conversation before using /btw.";
 
 type Answer = { kind: "ready" } | { kind: "running"; started: number } | { kind: "done"; text: string };
 
@@ -25,12 +26,12 @@ type Answer = { kind: "ready" } | { kind: "running"; started: number } | { kind:
  * Give `false`, with no panel, when the question of `initial` has no main round to ask against.
  */
 export function openPanel(
-  ctx: PluginContext,
-  tui: Tui,
-  history: History,
-  sessionId: string | undefined,
+  ctx: TuiContext,
+  history: HistorySource,
+  sessionId: SessionId | undefined,
   initial: string | HistoryEntry = "",
 ): boolean {
+  const tui = ctx.tui;
   let answer: Answer = { kind: "ready" };
   let revision = 0;
   let inputRect = { column: 2, row: 0, width: 0, height: 1 };
@@ -74,8 +75,8 @@ export function openPanel(
   };
 
   const send = (question: string): boolean => {
-    const round = latestRound(sessionId);
-    if (round === undefined) {
+    const state = sessionId === undefined ? undefined : (ctx.server.state(sessionId) as State | undefined);
+    if (state === undefined) {
       ctx.notify("info", NO_ROUND);
       return false;
     }
@@ -83,40 +84,26 @@ export function openPanel(
     answer = { kind: "running", started: tui.now() };
     editor.reset({ text: "", spans: [], selection: { anchor: 0, head: 0 } });
     showExchange(question);
-    void run(round, question);
+    void run(question);
     return true;
   };
 
-  const run = async (round: Round, question: string): Promise<void> => {
-    let result: TextAnswer;
+  const run = async (question: string): Promise<void> => {
+    let text: string;
+    let shown: string;
     try {
-      result = await round.ask(question, overlay.signal);
+      // The close of the panel cancels the request.
+      text = (await ctx.server.request("ask", question, { sessionId, signal: overlay.signal })) as string;
+      shown = text;
     } catch (error) {
-      if (overlay.signal.aborted) return;
-
-      answer = { kind: "done", text: "" };
-      showExchange(question, `Side request failed: ${error instanceof Error ? error.message : String(error)}`);
-      return;
+      text = "";
+      shown = `Side request failed: ${error instanceof Error ? error.message : String(error)}`;
     }
 
     if (overlay.signal.aborted) return;
 
-    const text = result.text.trim() || "The model returned no text. No tool was executed.";
-    const displayText =
-      result.finishReason === "stop"
-        ? text
-        : `${text}\n\n[Response ended: ${result.finishReason}. No tool was executed.]`;
-
-    try {
-      await history.save({ sessionId: round.sessionId, model: round.model, question, answer: displayText });
-    } catch (error) {
-      if (!ctx.signal.aborted) ctx.notify("error", `The side answer was not saved: ${String(error)}`);
-    }
-
-    if (overlay.signal.aborted) return;
-
-    answer = { kind: "done", text: displayText };
-    showExchange(question, displayText);
+    answer = { kind: "done", text };
+    showExchange(question, shown);
   };
 
   const editor = new TextEditor({
@@ -191,7 +178,7 @@ export function openPanel(
           break;
 
         case "ctrl+r":
-          if (answer.kind !== "running") browseHistory(ctx, tui, history, sessionId, showSaved);
+          if (answer.kind !== "running") browseHistory(ctx, history, sessionId, showSaved);
           break;
 
         case "ctrl+y":
