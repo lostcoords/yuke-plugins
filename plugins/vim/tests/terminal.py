@@ -31,11 +31,10 @@ with tempfile.TemporaryDirectory(prefix="yuke-vim-terminal-") as directory:
     ready = root / "mounted.txt"
     probe = root / "probe"
     probe.mkdir()
-    (probe / "plugin.json").write_text(json.dumps({"name": "vim-probe", "extensions": {"sh.yuke": {"entry": "index.ts"}}}))
+    (probe / "plugin.json").write_text(json.dumps({"name": "vim-probe", "extensions": {"sh.yuke": {"tui": "index.ts"}}}))
     (probe / "index.ts").write_text('''import { writeTextFile } from "yuke:fs";
 export function apply(ctx) {
-  const tui = ctx.get("tui");
-  if (tui === undefined) return;
+  const tui = ctx.tui;
   let recorded = false;
   tui.widgets.addWatcher((mount) => {
     if (recorded || mount.widget.kind !== "editor" || mount.widget.role !== "composer") return;

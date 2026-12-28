@@ -1,12 +1,10 @@
-import type { PluginContext } from "yuke:plugins";
+import type { TuiContext } from "yuke:plugins";
 import { TextEditor } from "yuke:tui";
 import { ComposerEditor } from "./composer.ts";
 import { Registers } from "./registers.ts";
 
-export function apply(ctx: PluginContext): undefined {
-  const tui = ctx.get("tui");
-  if (tui === undefined) return undefined;
-
+export function apply(ctx: TuiContext): undefined {
+  const tui = ctx.tui;
   const registers = new Registers();
   const composer = new ComposerEditor(ctx, tui, registers);
   // The host removes the watcher and the listener at the stop of the plugin.

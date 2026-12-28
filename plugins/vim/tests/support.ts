@@ -1,6 +1,6 @@
 import { createFrame, createHost } from "yuke:test";
 import { type EditorSpan, type EditorState, TextEditor, type View } from "yuke:tui";
-import { apply } from "../src/index.ts";
+import { apply } from "../src/tui.ts";
 
 /** Load the plugin in a host over a frame that lays out `editors`. `await using` closes the host, then the frame. */
 export async function harness(editors: readonly TextEditor[]) {
@@ -14,7 +14,7 @@ export async function harness(editors: readonly TextEditor[]) {
       })),
   };
   const frame = createFrame({ width: 48, height: 12 }, () => root);
-  const host = await createHost({ frame, plugins: [{ name: "vim", apply }] });
+  const host = await createHost({ frame, plugins: [{ name: "vim", tui: { apply } }] });
   const surface = frame.surface("test");
   frame.draw();
   return {

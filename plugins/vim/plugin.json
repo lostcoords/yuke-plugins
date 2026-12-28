@@ -4,7 +4,7 @@
   "description": "Vim editing through public Yuke text widget APIs.",
   "extensions": {
     "sh.yuke": {
-      "entry": "src/index.ts"
+      "tui": "src/tui.ts"
     }
   }
 }
