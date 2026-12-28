@@ -4,8 +4,13 @@
   "description": "Show the state and the title of a Yuke session in Rex, and let Rex resume it.",
   "extensions": {
     "sh.yuke": {
-      "entry": "src/index.ts",
-      "uses": ["chat"]
+      "server": "src/server.ts",
+      "tui": {
+        "entry": "src/tui.ts",
+        "uses": [
+          "chat"
+        ]
+      }
     }
   }
 }

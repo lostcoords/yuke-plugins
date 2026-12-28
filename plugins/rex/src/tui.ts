@@ -1,10 +1,9 @@
 // Rex reads two terminal protocols from the pty of yuke:
 // - OSC 7501, program status: https://www.superlogical.com/rex/docs/build/program-status
 // - OSC 7577, program resume: https://www.superlogical.com/rex/docs/build/program-resume
-import type { Cleanup, PluginContext, SessionContext } from "yuke:plugins";
+import type { Cleanup, TuiContext } from "yuke:plugins";
 import { Command, env } from "yuke:process";
-import type { BlockPosition, InteractionId, SessionId, ToolCall, TurnEnd } from "yuke:protocol";
-import type { Tui } from "yuke:tui";
+import type { BlockPosition, Ended, InteractionId, SessionId, ToolCall } from "yuke:protocol";
 
 const writeTimeoutMs = 2000;
 const messageLimit = 200;
@@ -13,9 +12,6 @@ const titleMark = "🦗";
 const statusDelayMs = 300;
 const toolSubjectLimit = 60;
 const subjectKeys = ["command", "path", "description", "query", "url"];
-const rexNote =
-  "You run in a Rex terminal. $REX_BLOCK names your pane, and rex commands act on its session. " +
-  "Use the rex skill to open tabs, split panes, run commands, and read other terminals.";
 
 // A child of yuke has no controlling terminal, so it finds the pty of yuke, its parent, and writes to it by path.
 const findTerminal = `tty=$(ps -o tty= -p "$PPID" | tr -d ' ')
@@ -41,20 +37,12 @@ interface Session {
   readonly tools: Map<string, string>;
 }
 
-/** Adds a short note about Rex to the system prompt. */
-export function session(s: SessionContext): undefined {
-  if (!env.get("REX_BLOCK")) return undefined;
-  s.addHook("prompt.build", (event) => ({ sections: { ...event.sections, rex: rexNote } }));
-  return undefined;
+export function apply(ctx: TuiContext): Cleanup | undefined {
+  return env.get("REX_BLOCK") ? start(ctx) : undefined;
 }
 
-export function apply(ctx: PluginContext): Cleanup | undefined {
-  const tui = ctx.get("tui");
-  if (!tui || !env.get("REX_BLOCK")) return undefined;
-  return start(ctx, tui);
-}
-
-function start(ctx: PluginContext, tui: Tui): Cleanup {
+function start(ctx: TuiContext): Cleanup {
+  const tui = ctx.tui;
   const chat = ctx.get("chat");
   const sessionStore = ctx.get("sessions");
   const canResume = env.get("OSC7577_TOKEN") !== undefined;
@@ -226,7 +214,7 @@ function start(ctx: PluginContext, tui: Tui): Cleanup {
   };
 }
 
-function endStatus(end: TurnEnd): Status {
+function endStatus(end: Ended): Status {
   switch (end.kind) {
     case "completed":
     case "stopped":
