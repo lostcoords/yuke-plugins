@@ -43,6 +43,11 @@ function isHistoryEntry(value: unknown): value is HistoryEntry {
   );
 }
 
+/** Whether `name` stays in its folder as one path segment. */
+function isFolderName(name: unknown): boolean {
+  return typeof name === "string" && name !== "" && name !== "." && name !== ".." && !name.includes("/");
+}
+
 /** Completed text exchanges only. The history never supplies model input. */
 export class History {
   private readonly dataDir: string;
@@ -97,6 +102,8 @@ export class History {
   }
 
   async remove(saved: HistoryKey): Promise<void> {
+    // The ids come from a client or from a file on disk, and a removal has no undo.
+    if (!isFolderName(saved.sessionId) || !isFolderName(saved.id)) throw new Error("the id names no saved answer");
     await remove(`history/${saved.sessionId}/${saved.id}.json`, { folder: this.dataDir, force: true });
   }
 }

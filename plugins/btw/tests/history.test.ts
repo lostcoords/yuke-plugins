@@ -81,6 +81,18 @@ test("deleting an exchange is repeatable and does not delete another session or 
   assertEquals(await readTextFile("settings.json", { folder: folder() }), "keep");
 });
 
+test("an id that leaves the history folder removes nothing", async () => {
+  const history = new History(folder());
+  const saved = await history.save(sample);
+  await writeTextFile("settings.json", "keep", { folder: folder() });
+
+  await assertRejects(() => history.remove({ sessionId: "..", id: "settings" }));
+  await assertRejects(() => history.remove({ sessionId: "main-session", id: "../../settings" }));
+
+  assertEquals(await readTextFile("settings.json", { folder: folder() }), "keep");
+  assertEquals((await history.list()).entries, [saved]);
+});
+
 test("a failed disk write is reported rather than pretending an answer was saved", async () => {
   await mkdir(`${folder()}/history`);
   await writeTextFile("history/main-session", "not a directory", { folder: folder() });
