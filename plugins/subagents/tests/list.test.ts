@@ -14,6 +14,7 @@ import {
   test,
   waitForSettled,
 } from "yuke:test";
+import { strokeOf } from "yuke:tui";
 import { type ListEntry, listRows } from "../src/list.ts";
 
 test("Enter shows the subagent and Esc goes back, and the list opens again on that row", async () => {
@@ -623,4 +624,28 @@ test("a subagent that ended keeps its label after its parent closes and opens ag
   await state.chat.show(child as string);
 
   assert(state.frame.rows().includes("Subagent: Read the store · esc back"), state.frame.rows().join("\n"));
+});
+
+test("the open list takes its keys before a plugin that took the keys of the composer later, such as vim", async () => {
+  const state = await shown([reply.stall("One")]);
+  using _frame = state.frame;
+  await using _host = state.host;
+  const others: string[] = [];
+  state.chat.addViewWatcher((view, signal) => {
+    view.composer.extend(signal).addKeyHandler((event) => {
+      others.push(strokeOf(event));
+      return strokeOf(event) === "esc";
+    }, "beforeKeymap");
+  });
+  await spawn(state, "Read the store");
+
+  state.frame.key("down");
+  const open = hinted(state.frame);
+  state.frame.key("esc");
+  const closed = hinted(state.frame);
+  state.frame.key("esc");
+
+  assertEquals([open, closed], [true, false]);
+  // The list gives the keys back when it closes.
+  assertEquals(others, ["down", "esc"]);
 });

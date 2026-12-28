@@ -50,6 +50,9 @@ export function installUi(ctx: TuiContext, source: UiSource): () => void {
 
   /** The newest view of the chat. */
   let current: ChatView | undefined;
+  /** Gives the list the keys of the composer of `current` until the remover runs. */
+  let takeKeys: (() => () => void) | undefined;
+  let returnKeys: (() => void) | undefined;
 
   /** The subagent rows of `view`: the running subagents of the root, and a shown subagent that ended. */
   const entriesOf = (view: ChatView): readonly Listed[] => {
@@ -97,6 +100,8 @@ export function installUi(ctx: TuiContext, source: UiSource): () => void {
   const close = (): void => {
     removeHint?.();
     removeHint = undefined;
+    returnKeys?.();
+    returnKeys = undefined;
     tui.requestFrame();
   };
 
@@ -107,6 +112,7 @@ export function installUi(ctx: TuiContext, source: UiSource): () => void {
       cursor = { parent: view.rootId as SessionId, id: ids[1] as SessionId, index: 1 };
     place(view);
     removeHint ??= tui.status.set("subagents", { text: HINT, side: "left", order: 0 });
+    returnKeys ??= takeKeys?.();
     tui.requestFrame();
   };
 
@@ -250,13 +256,16 @@ export function installUi(ctx: TuiContext, source: UiSource): () => void {
   chat.addViewWatcher((view, signal) => {
     current = view;
     signal.addEventListener("abort", () => {
-      if (current === view) current = undefined;
       // A stop of the plugin removes the hint itself, and its tui takes no more calls.
       if (!ctx.signal.aborted) close();
+      if (current !== view) return;
+      current = undefined;
+      takeKeys = undefined;
     });
     const composer = view.composer;
     const extension = composer.extend(signal);
-    extension.addKeyHandler((event) => focused() && listKey(view, strokeOf(event)), "beforeKeymap");
+    // The newest handler of a phase runs first, so the open list wins over another plugin of the composer, such as vim.
+    takeKeys = () => extension.addKeyHandler((event) => listKey(view, strokeOf(event)), "beforeKeymap");
 
     // This phase comes after the keymap, so a browse of older messages keeps its Down.
     extension.addKeyHandler((event) => {
