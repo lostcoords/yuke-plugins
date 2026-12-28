@@ -337,8 +337,8 @@ async function work(
         // A subagent has no user, so the parent asks its user.
         void s.ask({ questions: update.request.questions }, { signal: ended.signal }).then((answers) => {
           // The end of the job closes the question and the handle.
-          if (handle.signal.aborted) return;
-          handle.respond(
+          if (handle.signal.aborted) return undefined;
+          return handle.respond(
             update.interactionId,
             answers === undefined ? { kind: "cancelled" } : { kind: "questions", answers },
           );
