@@ -237,9 +237,7 @@ export function openPanel(
 function questionRows(text: string, width: number): TextRow[] {
   const rows: TextRow[] = [];
 
-  for (const wrapped of wrap(text, Math.max(1, width))) {
-    const from = wrapped.start;
-    const to = wrapped.end;
+  for (const { from, to, soft } of wrap(text, Math.max(1, width))) {
     const split = Math.max(from, Math.min(to, "/btw".length));
 
     rows.push({
@@ -247,7 +245,7 @@ function questionRows(text: string, width: number): TextRow[] {
         { text: text.slice(from, split), style: "btw.title", source: { kind: "text", from, to: split } },
         { text: text.slice(split, to), style: "btw.question", source: { kind: "text", from: split, to } },
       ],
-      join: wrapped.soft ? "" : "\n",
+      join: soft ? "" : "\n",
     });
   }
 
