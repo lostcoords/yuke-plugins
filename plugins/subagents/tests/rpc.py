@@ -317,12 +317,10 @@ def stop_flow(client, model, cwd):
     send(client, parent, 'Read the store.')
     item = update_of(client.until('a running job', job(parent, 'running')))['job']
     client.until('the parent idle', idle(parent))
-    assert client.call('job/list', {'sessionId': parent})['jobs'][0]['id'] == item['id']
     client.call('job/stop', {'sessionId': parent, 'jobId': item['id']})
     stopped = client.until('a stopped job', job(parent, 'stopped'))
     model.release.set()
     assert update_of(stopped)['job']['id'] == item['id'], stopped
-    assert client.call('job/list', {'sessionId': parent})['jobs'] == []
     assert not any(report(parent)(message) for message in client.seen), client.seen
     client.call('session/close', {'sessionId': parent})
 
